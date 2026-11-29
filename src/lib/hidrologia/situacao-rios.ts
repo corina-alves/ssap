@@ -224,7 +224,7 @@ export function hora(t: number): string {
 export function nomeTexto(p: { nome: string }): string {
   const n = p.nome.replace(/\s+/g, ' ').trim();
   const r = /^(.*?)\s*\((.+)\)$/u.exec(n);
-  return r ? `${r[1]} – ${r[2]}` : n;
+  return r ? `${r[1]!.trim()} – ${r[2]!.trim()}` : n;
 }
 
 function juntar(itens: string[]): string {
@@ -416,7 +416,7 @@ export function textoWhatsappEstado(postos: Posto[], geradoEm: number, tipo: Tip
 /** Chuva acumulada mostrada no mapa: só postos acima deste valor (mm). */
 export const LIMITE_CHUVA_MM = 10;
 /** Períodos de chuva acumulada que o usuário pode escolher (horas → rótulo). */
-export const HORAS_CHUVA: Record<number, string> = { 1: '1 hora', 3: '3 horas', 6: '6 horas', 12: '12 horas', 24: '24 horas', 48: '48 horas', 72: '72 horas' };
+export const HORAS_CHUVA: Record<number, string> = { 1: '1 hora', 2: '2 horas', 3: '3 horas', 6: '6 horas', 12: '12 horas', 24: '24 horas', 48: '48 horas', 72: '72 horas' };
 
 type EstacaoMapa = { p: string; n: string; c: string; u: number; lat: number; lng: number; tx: boolean };
 export type PontoEstacao = { t: 'flu' | 'plu'; id: string; p: string; n: string; c: string; lat: number; lng: number };
@@ -559,4 +559,150 @@ export function textoChuvaWhatsapp(chuva: PontoChuva[], horas: number, max = 10)
   }
   if (chuva.length > max) l.push(`_e mais ${chuva.length - max} ${chuva.length - max === 1 ? 'posto' : 'postos'}._`);
   return l.join('\n');
+}
+
+// ------------------------------------------------------------------ consulta por município
+
+/** Janelas da consulta por município (horas), na ordem em que aparecem. */
+export const HORAS_MUNICIPIO = [1, 2, 3, 6, 12, 24, 48, 72] as const;
+const rotuloHoras = (h: number) => `${h} h`;
+
+/** "São José dos Campos" e "sao jose dos campos" viram a mesma chave. */
+export function chaveMunicipio(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** Municípios com pluviômetro ou fluviômetro no cadastro do SIBH, em ordem alfabética. */
+export async function municipiosSibh(): Promise<string[]> {
+  const falhas: string[] = [];
+  const [flu, plu] = await Promise.all([
+    cacheOu('mapa_estacoes_flu', 86_400, () => estacoesMapa(1), falhas, {} as Record<string, EstacaoMapa>),
+    cacheOu('mapa_estacoes_plu', 86_400, () => estacoesMapa(2), falhas, {} as Record<string, EstacaoMapa>),
+  ]);
+  const nomes = new Map<string, string>();
+  for (const e of [...Object.values(flu), ...Object.values(plu)]) if (e.c) nomes.set(chaveMunicipio(e.c), e.c);
+  return [...nomes.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+export type ChuvaPostoJanelas = { id: string; p: string; n: string; u: number; lat: number; lng: number; mm: Record<number, number | null> };
+export type MaximoJanela = { v: number; posto: string } | null;
+/** Média do município numa janela: soma dos postos com leitura ÷ quantidade deles (negativo conta 0). */
+export type MediaJanela = { v: number; postos: number } | null;
+type ChuvaMun = { postos: ChuvaPostoJanelas[]; maximo: Record<number, MaximoJanela>; media: Record<number, MediaJanela> };
+
+/**
+ * Chuva acumulada de 1 h a 72 h (HORAS_MUNICIPIO) de cada pluviômetro do
+ * município e, por janela, a média dos postos com leitura (soma ÷ quantidade)
+ * e o maior valor (como na lista dos maiores acumulados).
+ */
+export async function chuvaMunicipio(cidade: string) {
+  const chave = chaveMunicipio(cidade);
+  const falhas: string[] = [];
+  const [plu, ...acumulados] = await Promise.all([
+    cacheOu('mapa_estacoes_plu', 86_400, () => estacoesMapa(2), falhas, {} as Record<string, EstacaoMapa>),
+    ...HORAS_MUNICIPIO.map((h) => chuvaAcumulada(h, falhas)),
+  ]);
+  const postos: ChuvaPostoJanelas[] = [];
+  for (const [id, e] of Object.entries(plu)) {
+    if (chaveMunicipio(e.c) !== chave) continue;
+    const mm = Object.fromEntries(HORAS_MUNICIPIO.map((h, i) => [h, acumulados[i]![id] ?? null])) as Record<number, number | null>;
+    if (Object.values(mm).every((v) => v === null)) continue; // sem leitura em nenhuma janela
+    postos.push({ id, p: e.p, n: e.n, u: e.u, lat: e.lat, lng: e.lng, mm });
+  }
+  postos.sort((a, b) => (b.mm[72] ?? -1) - (a.mm[72] ?? -1) || a.p.localeCompare(b.p));
+  const maximo = Object.fromEntries(
+    HORAS_MUNICIPIO.map((h) => {
+      let melhor: MaximoJanela = null;
+      for (const c of postos) {
+        const v = c.mm[h];
+        if (v !== null && v !== undefined && (!melhor || v > melhor.v)) melhor = { v, posto: `${semCidade(c.n, cidade)} (${c.p})` };
+      }
+      return [h, melhor];
+    }),
+  ) as Record<number, MaximoJanela>;
+  const media = Object.fromEntries(
+    HORAS_MUNICIPIO.map((h) => {
+      const valores = postos.flatMap((c) => (c.mm[h] === null || c.mm[h] === undefined ? [] : [Math.max(0, c.mm[h]!)]));
+      return [h, valores.length ? { v: arred(valores.reduce((a, b) => a + b, 0) / valores.length, 1), postos: valores.length } : null];
+    }),
+  ) as Record<number, MediaJanela>;
+  return { postos, maximo, media, falhou: falhas.length > 0 };
+}
+
+/** Nome do posto sem o município na frente ("São Paulo – Luz" → "Luz"), para os textos de um município só. */
+function semCidade(nome: string, cidade: string): string {
+  const n = nomeTexto({ nome });
+  if (chaveMunicipio(n.slice(0, cidade.length)) !== chaveMunicipio(cidade)) return n;
+  const curto = n.slice(cidade.length).replace(/^\s*[–-]\s*/u, '').trim();
+  return curto && curto !== n.slice(cidade.length).trim() ? curto : n; // só tira quando vem "Cidade – resto"
+}
+
+/** Mensagem de WhatsApp do município: chuva de 1 h a 72 h e nível dos pontos monitorados. */
+export function textoWhatsappMunicipio(
+  cidade: string,
+  ugrhis: string,
+  chuva: ChuvaMun,
+  rios: Posto[],
+  geradoEm: number,
+  tipo: TipoPonto,
+): string {
+  const l = [CABECALHO_ZAP, `📍 *MUNICÍPIO DE ${cidade.toLocaleUpperCase('pt-BR')}*`];
+  if (ugrhis) l.push(`_${ugrhis}_`);
+  l.push(`🗓️ ${fmtDia.format(new Date(geradoEm * 1000))}  🕒 ${hora(geradoEm)}`, '');
+  if (!chuva.postos.length) {
+    l.push('🌧️ Sem pluviômetro com leitura no município.');
+  } else {
+    const varios = chuva.postos.length > 1;
+    l.push(`🌧️ *CHUVA ACUMULADA*`);
+    if (varios) {
+      const ns = new Set(HORAS_MUNICIPIO.map((h) => chuva.media[h]?.postos ?? 0));
+      const n = ns.size === 1 ? [...ns][0]! : 0;
+      l.push(n ? `_Média do município (soma dos ${n} pluviômetros ÷ ${n}) e maior registro_` : '_Média do município (soma dos pluviômetros com leitura ÷ quantidade deles) e maior registro_');
+    }
+    for (const h of HORAS_MUNICIPIO) {
+      const x = chuva.maximo[h];
+      const md = chuva.media[h];
+      if (!x || !md) l.push(`▪️ ${rotuloHoras(h)}: sem leitura`);
+      else if (!varios) l.push(`▪️ ${rotuloHoras(h)}: *${m(x.v, 1)} mm*`);
+      else l.push(`▪️ ${rotuloHoras(h)}: média *${m(md.v, 1)} mm* · máx. ${m(x.v, 1)} mm — ${x.posto}`);
+    }
+    if (!varios) l.push(`_Pluviômetro ${semCidade(chuva.postos[0]!.n, cidade)} (${chuva.postos[0]!.p})_`);
+  }
+  l.push('', `🌊 *NÍVEL DOS ${TITULO_TIPO[tipo]}*`);
+  if (!rios.length) {
+    l.push('ℹ️ Sem ponto com cota de alerta monitorado no município.');
+  } else {
+    for (const p of rios) {
+      l.push(`${EMOJIS[p.situacao]} *${semCidade(p.nome, cidade)}* (${p.prefixo}) — ${SITUACOES[p.situacao]}`);
+      l.push(`     📏 ${m(p.nivel, 2)} m${p.hora ? ` às ${hora(p.hora)}` : ''}${p.tendencia ? `  ${SETAS_ZAP[p.tendencia]}` : ''}`);
+      if (p.situacao !== 'normal') l.push(`     ⚠️ ${m(p.acima, 2)} m acima da cota de ${SITUACOES[p.situacao].toLocaleLowerCase('pt-BR')} (${m(p.cota_ref, 2)} m)`);
+    }
+  }
+  l.push('', '_Fonte: SIBH — SP Águas · Sala de Situação Alfredo Pisani_');
+  return l.join('\n');
+}
+
+/** Texto corrido do município (comunicado), com **negrito** nos valores e na situação. */
+export function textoMunicipio(cidade: string, chuva: ChuvaMun, rios: Posto[]): string {
+  const par: string[] = [];
+  if (!chuva.postos.length) {
+    par.push(`Não há pluviômetro com leitura no município de ${cidade}.`);
+  } else {
+    const periodo = (h: number) => (h === 1 ? '1 hora' : `${h} horas`);
+    const lista = (fonte: Record<number, { v: number } | null>) =>
+      juntar(HORAS_MUNICIPIO.filter((h) => fonte[h]).map((h) => `**${m(fonte[h]!.v, 1)} mm** em ${periodo(h)}`));
+    if (chuva.postos.length === 1) {
+      par.push(`No município de ${cidade}, o pluviômetro ${semCidade(chuva.postos[0]!.n, cidade)} (${chuva.postos[0]!.p}) registrou os seguintes acumulados de chuva: ${lista(chuva.maximo)}.`);
+    } else {
+      par.push(
+        `No município de ${cidade}, a chuva média acumulada dos ${chuva.postos.length} pluviômetros com leitura (soma dos postos dividida pela quantidade de postos) foi de ${lista(chuva.media)}.`,
+      );
+      par.push(`Os maiores registros em um único posto foram de ${lista(chuva.maximo)}.`);
+      const max72 = chuva.maximo[72];
+      if (max72) par.push(`O maior acumulado de 72 horas foi registrado no posto ${max72.posto}.`);
+    }
+  }
+  if (!rios.length) par.push('Não há ponto fluviométrico com cota de alerta monitorado no município.');
+  else par.push(texto(rios, (t) => `**${t}**`));
+  return par.join('\n\n');
 }

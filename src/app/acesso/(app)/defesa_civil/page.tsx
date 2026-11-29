@@ -7,8 +7,14 @@ import limites from '@/conteudo/ugrhi.json';
 import { acl } from '@/lib/auth/acl';
 import { REGIONAIS, regionalDoPonto } from '@/lib/hidrologia/regionais-defesa-civil';
 import {
+  chaveMunicipio,
   chuvaEstado,
+  chuvaMunicipio,
   chuvaPorMunicipio,
+  HORAS_MUNICIPIO,
+  municipiosSibh,
+  textoMunicipio,
+  textoWhatsappMunicipio,
   coordenadasPostos,
   filtrarTipo,
   HORAS_CHUVA,
@@ -31,6 +37,7 @@ import {
   type TipoPonto,
 } from '@/lib/hidrologia/situacao-rios';
 import { Comunicado } from './comunicado';
+import { Recolhivel } from './recolhivel';
 import { MapaRegionais, type PostoMapa, type RegionalMapa } from './mapa-regionais';
 
 export const metadata: Metadata = { title: 'Defesa Civil' };
@@ -204,11 +211,26 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
   const geradoEm = new Date(situacao.gerado_em * 1000);
   const quando = `${fmtDataHora.format(geradoEm)} ${hora(situacao.gerado_em)}`;
 
-  const [blocos, chuvaMunicipios, chuva] = await Promise.all([
+  // Consulta por município: nome digitado → município do cadastro do SIBH (sem acento/caixa; ou o único que contém o texto).
+  const municipios = await municipiosSibh();
+  const pedido = um(sp.municipio).trim();
+  const chavePedido = chaveMunicipio(pedido);
+  const parecidos = chavePedido ? municipios.filter((c) => chaveMunicipio(c).includes(chavePedido)) : [];
+  const municipio = chavePedido
+    ? (municipios.find((c) => chaveMunicipio(c) === chavePedido) ?? (parecidos.length === 1 ? parecidos[0]! : null))
+    : null;
+
+  const [blocos, chuvaMunicipios, chuva, chuvaMun] = await Promise.all([
     Promise.all(mostrar.map(async (u) => ({ u, lista: porUgrhi.get(u) ?? [], mapa: await mapaUgrhi(u, horas) }))),
     chuvaPorMunicipio(horas, ugrhiEscolhida),
     chuvaEstado(horas),
+    municipio ? chuvaMunicipio(municipio) : null,
   ]);
+  const riosMun = municipio ? postos.filter((p) => chaveMunicipio(p.cidade) === chaveMunicipio(municipio)) : [];
+  const ugrhisMun = chuvaMun
+    ? [...new Set([...chuvaMun.postos.map((c) => c.u), ...riosMun.map((p) => p.ugrhi)])].filter((u) => u).sort((a, b) => a - b).map(nomeUgrhi).join(' · ')
+    : '';
+  const regionalMun = chuvaMun?.postos[0] ? nomeRegionalDoPonto(chuvaMun.postos[0].lat, chuvaMun.postos[0].lng) : riosMun[0] ? nomeRegional(riosMun[0]) : '—';
   // Chuva por posto: o estado todo ou só a UGRHI escolhida.
   const pluviometros = ugrhiEscolhida === null ? chuva.postos : chuva.postos.filter((c) => c.u === ugrhiEscolhida);
   const comChuva = pluviometros.filter((c) => c.v > 0).length;
@@ -220,7 +242,18 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
   if (filtro) parametros.set('ugrhi', filtro);
   if (tipo) parametros.set('tipo', tipo);
   if (horas !== 24) parametros.set('horas', String(horas));
+  if (pedido) parametros.set('municipio', municipio ?? pedido);
   parametros.set('atualizar', '1');
+
+  // Índice da página (atalhos para as seções)
+  const indice: [string, string, string][] = [
+    ['#municipio', 'bi-geo-alt', 'Consulta por município'],
+    ['#fora-do-normal', 'bi-exclamation-diamond', 'Pontos fora do normal'],
+    ...(ugrhiEscolhida === null ? ([['#zap-estado-secao', 'bi-whatsapp', 'Mensagem do estado']] as [string, string, string][]) : []),
+    ['#chuva', 'bi-cloud-rain-heavy', 'Chuva acumulada'],
+    ['#regionais', 'bi-shield-shaded', 'Regionais'],
+    ['#por-ugrhi', 'bi-water', 'Situação por UGRHI'],
+  ];
 
   return (
     <>
@@ -300,20 +333,260 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
             ))}
           </SelectAutoEnvio>
         </div>
+        {pedido && <input type="hidden" name="municipio" value={municipio ?? pedido} />}
         <div className="col-12 small text-secondary">
           {postos.length} pontos monitorados no estado (com cota de alerta e leitura na última hora). Nível em metros; cotas ortométricas
           aparecem com a altitude.
         </div>
       </form>
 
-      {/* lista do estado todo, qualquer que seja a UGRHI escolhida acima (já vem do extravasamento à atenção) */}
-      <section className="acesso-card mb-4" id="fora-do-normal">
+      <nav className="dc-indice mb-3" aria-label="Seções da página">
+        {indice.map(([href, icone, rotulo]) => (
+          <a key={href} href={href} className="btn btn-sm btn-outline-secondary">
+            <i className={`bi ${icone}`} /> {rotulo}
+          </a>
+        ))}
+      </nav>
+
+      <section className="acesso-card mb-4" id="municipio">
         <h2 className="acesso-card__titulo">
-          <i className="bi bi-exclamation-diamond" /> Pontos fora do normal no estado de São Paulo{' '}
-          <span className="fw-normal text-secondary small">
-            ({foraDoNormal} de {postos.length} {postos.length === 1 ? 'ponto monitorado' : 'pontos monitorados'}, em todas as UGRHIs · {quando})
-          </span>
+          <i className="bi bi-geo-alt" /> Consulta por município{' '}
+          <span className="fw-normal text-secondary small">(chuva acumulada de 1 h a 72 h e nível dos pontos monitorados)</span>
         </h2>
+        <form className="row g-2 align-items-end mb-3" method="get" action="/acesso/defesa_civil#municipio">
+          <div className="col-md-6 col-lg-5">
+            <label className="form-label small" htmlFor="municipio-busca">
+              Município
+            </label>
+            <input
+              className="form-control"
+              id="municipio-busca"
+              name="municipio"
+              list="municipios-sibh"
+              defaultValue={municipio ?? pedido}
+              placeholder="Digite o nome do município"
+              autoComplete="off"
+              required
+            />
+            <datalist id="municipios-sibh">
+              {municipios.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </div>
+          {filtro && <input type="hidden" name="ugrhi" value={filtro} />}
+          {tipo && <input type="hidden" name="tipo" value={tipo} />}
+          {horas !== 24 && <input type="hidden" name="horas" value={horas} />}
+          <div className="col-auto">
+            <button type="submit" className="btn btn-primary">
+              <i className="bi bi-search" /> Pesquisar
+            </button>{' '}
+            {pedido && (
+              <a className="btn btn-outline-secondary" href={`/acesso/defesa_civil?${new URLSearchParams([...parametros].filter(([k]) => k !== 'municipio' && k !== 'atualizar'))}`}>
+                Limpar
+              </a>
+            )}
+          </div>
+        </form>
+
+        {!pedido && <p className="small text-secondary mb-0">Escolha um município para gerar o texto com a chuva acumulada e a situação dos rios para enviar à Defesa Civil.</p>}
+
+        {pedido && !municipio && (
+          <div className="alert alert-warning mb-0">
+            {parecidos.length ? (
+              <>
+                Mais de um município contém &quot;{pedido}&quot;. Escolha um:{' '}
+                {parecidos.slice(0, 20).map((c, i) => (
+                  <span key={c}>
+                    {i > 0 && ', '}
+                    <a href={`/acesso/defesa_civil?${new URLSearchParams({ ...(filtro ? { ugrhi: filtro } : {}), ...(tipo ? { tipo } : {}), municipio: c })}#municipio`}>{c}</a>
+                  </span>
+                ))}
+                {parecidos.length > 20 && '…'}
+              </>
+            ) : (
+              <>Nenhum município com estação do SIBH encontrado para &quot;{pedido}&quot;.</>
+            )}
+          </div>
+        )}
+
+        {municipio && chuvaMun && (
+          <>
+            <div className="d-flex flex-wrap gap-2 align-items-baseline mb-2">
+              <h3 className="h5 mb-0">{municipio}</h3>
+              <span className="small text-secondary">
+                {ugrhisMun || 'Sem UGRHI'} · Regional {regionalMun} · {chuvaMun.postos.length} {chuvaMun.postos.length === 1 ? 'pluviômetro' : 'pluviômetros'} ·{' '}
+                {riosMun.length} {riosMun.length === 1 ? 'ponto com cota de alerta' : 'pontos com cota de alerta'} · {quando}
+              </span>
+            </div>
+            {chuvaMun.falhou && <div className="alert alert-warning py-2 small">O SIBH não respondeu tudo agora; parte da chuva usa a última cópia disponível.</div>}
+
+            <p className="small fw-semibold mb-1">
+              {chuvaMun.postos.length > 1
+                ? `Chuva média acumulada do município — soma dos ${chuvaMun.postos.length} pluviômetros ÷ ${chuvaMun.postos.length} (e o maior registro em um posto)`
+                : 'Chuva acumulada no município'}
+            </p>
+            <div className="row g-2 mb-3">
+              {HORAS_MUNICIPIO.map((h) => {
+                const x = chuvaMun.maximo[h];
+                const md = chuvaMun.media[h];
+                const varios = chuvaMun.postos.length > 1;
+                return (
+                  <div key={h} className="col-3 col-md-3 col-xl">
+                    <div
+                      className={`dc-chuva-janela${md && md.v > LIMITE_CHUVA_MM ? ' dc-chuva-janela--alta' : ''}`}
+                      title={md && x ? `Média de ${md.postos} ${md.postos === 1 ? 'posto' : 'postos'} · maior: ${m(x.v, 1)} mm em ${x.posto}` : 'sem leitura'}
+                    >
+                      <span className="dc-chuva-janela__rotulo">{h} h</span>
+                      <span className="dc-chuva-janela__valor">{md ? m(md.v, 1) : '—'}</span>
+                      <span className="dc-chuva-janela__unidade">{varios ? 'mm (média)' : 'mm'}</span>
+                      {varios && x && <span className="dc-chuva-janela__max">máx. {m(x.v, 1)}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="row g-3">
+              <div className="col-xl-6">
+                <ul className="nav nav-tabs dc-abas" role="tablist">
+                  <li className="nav-item" role="presentation">
+                    <button className="nav-link active" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#aba-zap-mun" aria-controls="aba-zap-mun" aria-selected="true">
+                      <i className="bi bi-whatsapp dc-zap-icone" /> WhatsApp
+                    </button>
+                  </li>
+                  <li className="nav-item" role="presentation">
+                    <button className="nav-link" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#aba-texto-mun" aria-controls="aba-texto-mun" aria-selected="false">
+                      <i className="bi bi-megaphone" /> Comunicado
+                    </button>
+                  </li>
+                </ul>
+                <div className="tab-content dc-abas__conteudo">
+                  <div className="tab-pane fade show active" id="aba-zap-mun" role="tabpanel">
+                    <label className="form-label small text-secondary" htmlFor="zap-mun">
+                      Mensagem com ícones; *negrito* aparece em negrito no WhatsApp.
+                    </label>
+                    <textarea
+                      className="form-control dc-texto dc-zap"
+                      id="zap-mun"
+                      rows={Math.min(26, 18 + 2 * riosMun.length)}
+                      defaultValue={textoWhatsappMunicipio(municipio, ugrhisMun, chuvaMun, riosMun, situacao.gerado_em, tipo)}
+                    />
+                    <div className="mt-2">
+                      <button type="button" className="btn btn-sm btn-success" data-copiar="zap-mun">
+                        <i className="bi bi-clipboard" /> Copiar mensagem
+                      </button>{' '}
+                      <button type="button" className="btn btn-sm btn-outline-success" data-whatsapp="zap-mun">
+                        <i className="bi bi-whatsapp" /> Abrir no WhatsApp
+                      </button>
+                      <span className="small text-success ms-2" data-copiado-de="zap-mun" hidden>
+                        Copiado!
+                      </span>
+                    </div>
+                  </div>
+                  <div className="tab-pane fade" id="aba-texto-mun" role="tabpanel">
+                    <p className="small text-secondary mb-2">Texto corrido, para e-mail ou ofício. Clique para corrigir; ao copiar, o negrito vai junto.</p>
+                    <Comunicado
+                      key={`${municipio}-${situacao.gerado_em}`}
+                      titulo={`Chuva acumulada e situação dos ${TITULO_TIPO[tipo].toLocaleLowerCase('pt-BR')} — ${municipio}`}
+                      quando={`Dados de ${quando}`}
+                      texto={textoMunicipio(municipio, chuvaMun, riosMun)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-xl-6">
+                <h4 className="h6">
+                  <i className="bi bi-cloud-rain" /> Chuva acumulada por pluviômetro (mm)
+                </h4>
+                {chuvaMun.postos.length ? (
+                  <div className="table-responsive mb-3">
+                    <table className="table table-sm align-middle mb-0 dc-tabela">
+                      <thead>
+                        <tr>
+                          <th>Posto</th>
+                          {HORAS_MUNICIPIO.map((h) => (
+                            <th key={h} className="text-end">
+                              {h} h
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {chuvaMun.postos.map((c) => (
+                          <tr key={c.id}>
+                            <td>
+                              <strong>{c.p}</strong> {c.n}
+                            </td>
+                            {HORAS_MUNICIPIO.map((h) => (
+                              <td key={h} className={`text-end${(c.mm[h] ?? 0) > LIMITE_CHUVA_MM ? ' fw-bold' : ''}`}>
+                                {m(c.mm[h] ?? null, 1)}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                      {chuvaMun.postos.length > 1 && (
+                        <tfoot>
+                          <tr className="dc-tabela__media">
+                            <th>Média do município</th>
+                            {HORAS_MUNICIPIO.map((h) => (
+                              <th key={h} className="text-end">
+                                {m(chuvaMun.media[h]?.v ?? null, 1)}
+                              </th>
+                            ))}
+                          </tr>
+                          <tr>
+                            <th className="fw-normal">Maior registro</th>
+                            {HORAS_MUNICIPIO.map((h) => (
+                              <td key={h} className="text-end">
+                                {m(chuvaMun.maximo[h]?.v ?? null, 1)}
+                              </td>
+                            ))}
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-secondary">Sem pluviômetro com leitura no município.</p>
+                )}
+
+                <h4 className="h6">
+                  <i className="bi bi-water" /> Nível e situação dos pontos monitorados
+                </h4>
+                {riosMun.length ? (
+                  <TabelaPontos linhas={riosMun} regional={nomeRegional} />
+                ) : (
+                  <p className="text-secondary mb-0">
+                    Sem ponto com cota de alerta monitorado no município{tipo ? ` (${TIPOS_PONTO[tipo].toLocaleLowerCase('pt-BR')})` : ''}.
+                  </p>
+                )}
+              </div>
+            </div>
+            <p className="small text-secondary mt-2 mb-0">
+              Média do município: soma da chuva de todos os pluviômetros com leitura no período, dividida pela quantidade desses pluviômetros. &quot;Máx.&quot; é o
+              pluviômetro que mais registrou. Em negrito, valores acima de {m(LIMITE_CHUVA_MM, 0)} mm.
+            </p>
+          </>
+        )}
+      </section>
+
+      {/* lista do estado todo, qualquer que seja a UGRHI escolhida acima (já vem do extravasamento à atenção) */}
+      <Recolhivel
+        chave="fora-do-normal"
+        id="fora-do-normal"
+        className="acesso-card mb-4"
+        titulo={
+          <h2 className="dc-recolhivel__h">
+            <i className="bi bi-exclamation-diamond" /> Pontos fora do normal no estado de São Paulo{' '}
+            <span className="fw-normal text-secondary small">
+              ({foraDoNormal} de {postos.length} {postos.length === 1 ? 'ponto monitorado' : 'pontos monitorados'}, em todas as UGRHIs · {quando})
+            </span>
+          </h2>
+        }
+      >
         {foraDoNormal ? (
           <TabelaPontos linhas={postos.filter((p) => p.situacao !== 'normal')} regional={nomeRegional} comUgrhi />
         ) : (
@@ -322,10 +595,10 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
             {postos.length ? 'Todos os pontos monitorados do estado estão em condição normal.' : 'Sem dados do SIBH no momento.'}
           </p>
         )}
-      </section>
+      </Recolhivel>
 
       {ugrhiEscolhida === null && (
-        <section className="acesso-card mb-4">
+        <section className="acesso-card mb-4" id="zap-estado-secao">
           <h2 className="acesso-card__titulo">
             <i className="bi bi-whatsapp dc-zap-icone" /> Nível — mensagem para WhatsApp com todas as UGRHIs{' '}
             <span className="fw-normal text-secondary small">
@@ -445,7 +718,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
         </details>
       </section>
 
-      <section className="acesso-card mb-4">
+      <section className="acesso-card mb-4" id="regionais">
         <h2 className="acesso-card__titulo">
           <i className="bi bi-shield-shaded" /> Regionais da Defesa Civil
         </h2>
@@ -509,7 +782,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
-      <h2 className="h5 mb-2">
+      <h2 className="h5 mb-2" id="por-ugrhi">
         <i className="bi bi-water" /> Situação por UGRHI
       </h2>
 
