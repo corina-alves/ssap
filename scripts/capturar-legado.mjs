@@ -151,9 +151,12 @@ const SUMARIO_ORIGEM = { tiete_pinheiros: 'C:/xampp_/htdocs/SSSP_limpo/sumario_e
     );
     console.log(`acesso/${pasta}/${chave}`.padEnd(36), String(html.length).padStart(6), 'caracteres');
   }
+  // O esquema do Tietê-Pinheiros também vem do SSSP_limpo (imagem nova de 25/11/2026, 1872×622:
+  // a mesma medida está em TAMANHO_ESQUEMA do Painel de Monitoramento).
+  const origemArquivo = { 'img/diagrama.png': SUMARIO_ORIGEM.tiete_pinheiros };
   for (const a of ['img/spaguas.png', 'img/diagrama.png', 'img/diagrama_vale_do_ribeira.png', 'geo/rmsp_municipios.geojson', 'geo/ugrhi11_municipios.geojson']) {
     mkdirSync(join(publico, a, '..'), { recursive: true });
-    copyFileSync(join(origem, a), join(publico, a));
+    copyFileSync(join(origemArquivo[a] ?? origem, a), join(publico, a));
   }
 }
 

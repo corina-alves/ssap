@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { diaOperacional, instanteDaPosicao, lerTabelaCanal, linhaPreenchida, linhasDoDia, slotsHorarios } from '../src/lib/integracoes/emae-saisp';
+import { definirDiretorio } from '../src/lib/integracoes/cache';
+import { diaOperacional, emaeSaisp, instanteDaPosicao, lerTabelaCanal, linhaPreenchida, linhasDoDia, slotsHorarios } from '../src/lib/integracoes/emae-saisp';
 
 // Página do processo.jsp do SAISP, resumida: cada valor numa tabela aninhada, célula sem dado só com ícone.
 const valor = (v: string) =>
@@ -67,4 +71,95 @@ test('dia operacional (07h → 07h) e instante de cada posição', () => {
   assert.equal(instanteDaPosicao('11/11/2026', 0), Date.parse('2026-11-11T10:00:00Z'));
   assert.equal(instanteDaPosicao('11/11/2026', 24), Date.parse('2026-11-12T10:00:00Z'));
   assert.ok(Number.isNaN(instanteDaPosicao('31/02/2026', 0)));
+});
+
+// ---------------------------------------------------------------- download (SAISP simulado)
+
+const HORA = 3_600_000;
+const MESES = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+const dois = (n: number) => String(n).padStart(2, '0');
+/** "dd/mm/aaaa HH:MM" (Brasília) → instante local (o horário de Brasília guardado como UTC). */
+const instanteDmy = (t: string) => {
+  const [d, m, a, h, mi] = t.match(/\d+/g)!.map(Number);
+  return Date.UTC(a!, m! - 1, d!, h!, mi!);
+};
+const rotuloSaisp = (l: number) => {
+  const d = new Date(l);
+  return `${dois(d.getUTCDate())} ${MESES[d.getUTCMonth()]} ${d.getUTCFullYear()} ${dois(d.getUTCHours())}:${dois(d.getUTCMinutes())}`;
+};
+
+/**
+ * processo.jsp com leituras até `ultima` (instante local), valor = dia × 100 + hora. A rede
+ * observada (70) devolve o período deslocado em 3 h; as telemétricas, de 10 em 10 min
+ * (ou de hora em hora com STEP=60). `cortar`: só as 6 leituras mais recentes do período.
+ */
+function saispSimulado(ultima: number, cortar: boolean) {
+  const chamadas: string[] = [];
+  let abertas = 0;
+  let maxAbertas = 0;
+  const responder = async (entrada: string | URL | Request) => {
+    const q = new URL(entrada instanceof Request ? entrada.url : String(entrada)).searchParams;
+    chamadas.push(`${q.get('WHICHCHANNEL')} ${q.get('DI')} → ${q.get('DF')} ${q.get('STEP')}`);
+    maxAbertas = Math.max(maxAbertas, ++abertas);
+    await new Promise((ok) => setTimeout(ok, 2));
+    abertas--;
+    const observada = q.get('PRODUTO') === '70';
+    const passo = observada || q.get('STEP') === '60' ? HORA : 10 * 60_000;
+    const desloc = observada ? 3 * HORA : 0;
+    const di = instanteDmy(q.get('DI')!) + desloc;
+    const df = Math.min(instanteDmy(q.get('DF')!) + desloc, ultima);
+    const linhas: string[] = [];
+    for (let t = df - (df % passo); t >= di; t -= passo) {
+      const d = new Date(t);
+      linhas.push(linha(rotuloSaisp(t), [valor(String(d.getUTCDate() * 100 + d.getUTCHours()))]));
+    }
+    return new Response(pagina(['FLU(m) - EPUSP'], cortar ? linhas.slice(0, 6) : linhas));
+  };
+  return { responder, chamadas, maxAbertas: () => maxAbertas };
+}
+
+test('emaeSaisp: dia atual, anterior e 01h–07h de dois dias antes; resposta cortada em 6 leituras é lida em blocos de 6 h', async (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), 'emae-saisp-'));
+  const original = { fetch: globalThis.fetch, usuario: process.env.SAISP_USUARIO, senha: process.env.SAISP_SENHA };
+  process.env.SAISP_USUARIO = 'teste';
+  process.env.SAISP_SENHA = 'teste';
+  t.after(() => {
+    globalThis.fetch = original.fetch;
+    if (original.usuario === undefined) delete process.env.SAISP_USUARIO;
+    else process.env.SAISP_USUARIO = original.usuario;
+    if (original.senha === undefined) delete process.env.SAISP_SENHA;
+    else process.env.SAISP_SENHA = original.senha;
+    definirDiretorio(null);
+    rmSync(pasta, { recursive: true, force: true });
+  });
+
+  const ultima = Date.UTC(2026, 11, 1, 12); // 12h de 01/12 em Brasília
+  const agora = Date.UTC(2026, 11, 1, 15, 30); // 12h30 em Brasília
+  const retiro = (linhas: string[][], posicao: number) => slotsHorarios(linhas)[posicao]?.[7] ?? ''; // H: Retiro CPI (canal 215)
+
+  for (const cortar of [false, true]) {
+    definirDiretorio(join(pasta, String(cortar))); // cache vazio a cada rodada
+    const saisp = saispSimulado(ultima, cortar);
+    globalThis.fetch = saisp.responder as typeof fetch;
+    const r = await emaeSaisp('', agora);
+    if (!r.ok) assert.fail(`${r.erro} ${r.detalhe}`);
+    const caso = cortar ? 'cortada' : 'inteira';
+
+    assert.equal(r.aba, '01/12/2026', caso);
+    assert.equal(r.salva_em, '01/12/2026 12:00', caso);
+    assert.equal(r.aviso, undefined, caso);
+    assert.equal(retiro(r.linhas, 0), '107', caso); // 07h de 01/12
+    assert.equal(retiro(r.linhas, 5), '112', caso); // 12h
+    assert.equal(retiro(r.linhas, 6), '', caso); // 13h: ainda não lançada
+    assert.equal(slotsHorarios(r.linhas)[5]![16], '112', caso); // Q: Rasgão (telemétrica) às 12h
+    assert.equal(retiro(r.linhas_anterior, 0), '3007', caso); // 07h de 30/11
+    assert.equal(retiro(r.linhas_anterior, 24), '107', caso); // 07h de 01/12
+    assert.equal(retiro(r.linhas_anterior2, 0), '', caso); // 07h de 29/11: fora do período
+    assert.equal(retiro(r.linhas_anterior2, 18), '3001', caso); // 01h de 30/11
+    assert.equal(retiro(r.linhas_anterior2, 24), '3007', caso); // 07h de 30/11
+
+    // Inteira: uma consulta por canal. Cortada: mais 6 blocos (01h de 30/11 → 12h de 01/12) por canal.
+    assert.equal(saisp.chamadas.length, cortar ? 10 + 10 * 6 : 10, caso);
+    assert.ok(saisp.maxAbertas() <= 10, `${caso}: ${saisp.maxAbertas()} consultas abertas ao mesmo tempo`);
+  }
 });

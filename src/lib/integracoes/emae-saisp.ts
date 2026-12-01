@@ -17,6 +17,12 @@ import { classificarErro, classificarStatus, registrarChamada, viaProxy } from '
  *   - Rede Telemétrica EMAE - Resolução Conjunta (produto 443): Rasgão, Porto Góes
  *     e a vazão da Billings (BRBP), leitura das HH:00;
  *   - Rede Telemétrica SABESP (produto 63): nível do Guarapiranga, leitura das HH:00.
+ *
+ * Cada canal é lido numa consulta só. No PHP (19/11/2026) o SAISP chegou a devolver
+ * só as 6 leituras mais recentes de cada consulta, e lá a leitura passou a ser em
+ * blocos de 6 h. Com o login do SSAP isso não se repetiu (01/12/2026: 50 horas numa
+ * consulta), então aqui os blocos ficam de reserva: só o canal que volta com até 6
+ * leituras num período maior é lido de novo em blocos.
  */
 
 const PROCESSO = 'https://www.saisp.br/geral/processo.jsp';
@@ -30,6 +36,12 @@ const DIAS_MAXIMO = 31;
 const TTL_ABERTO = 120; // dia operacional em andamento (s)
 const TTL_FECHADO = 6 * 3600; // dia já encerrado
 const TIMEOUT_MS = 60_000;
+/** Leituras por consulta quando o SAISP corta a resposta (as mais recentes do período). */
+const SAISP_MAX_LINHAS = 6;
+/** Consultas abertas ao mesmo tempo no SAISP (a leitura em blocos chega a dezenas). */
+const SAISP_PARALELO = 10;
+/** A rede observada devolve o período deslocado em 3 h (DI 04:00 → dados a partir das 07:00). */
+const DESLOCAMENTO_OBSERVADA = 3 * HORA;
 const NAVEGADOR = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) SSSP-sumario-executivo';
 
 // O mesmo teste de saisp-telemetria.ts (que é server-only; este módulo é testado fora do Next).
@@ -100,6 +112,13 @@ export type PlanilhaEmae = {
   linhas: string[][];
   /** Dia operacional anterior, no mesmo layout (base da variação de 24 h). */
   linhas_anterior: string[][];
+  /**
+   * Dois dias antes, só com as 01h–07h preenchidas: base da variação quando o
+   * sumário usa uma hora antes das 07h (a EMAE ainda não lançou a das 07h).
+   */
+  linhas_anterior2: string[][];
+  /** Parte das consultas ao SAISP ficou sem resposta: pode faltar algum valor. */
+  aviso?: string;
   /** O SAISP não respondeu agora: são os últimos dados obtidos. */
   desatualizado: boolean;
 };
@@ -283,6 +302,35 @@ function urlCanal(canal: number, produto: number, di: number, df: number, passo 
 
 class ErroLogin extends ErroFonte {}
 
+// No máximo SAISP_PARALELO consultas abertas; quem chega depois espera a vez (a vaga passa direto ao próximo).
+let abertas = 0;
+const fila: (() => void)[] = [];
+async function naVez<T>(f: () => Promise<T>): Promise<T> {
+  if (abertas < SAISP_PARALELO) abertas++;
+  else await new Promise<void>((vez) => fila.push(vez));
+  try {
+    return await f();
+  } finally {
+    const proximo = fila.shift();
+    if (proximo) proximo();
+    else abertas--;
+  }
+}
+
+/** Uma consulta ao SAISP, com até 3 tentativas (login recusado não tenta de novo). */
+async function baixarTentando(url: string): Promise<string> {
+  let erro: unknown;
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    try {
+      return await naVez(() => baixar(url));
+    } catch (e) {
+      if (e instanceof ErroLogin) throw e;
+      erro = e;
+    }
+  }
+  throw erro;
+}
+
 async function baixar(url: string): Promise<string> {
   const inicio = performance.now();
   const auth = `Basic ${Buffer.from(`${process.env.SAISP_USUARIO?.trim()}:${process.env.SAISP_SENHA?.trim()}`).toString('base64')}`;
@@ -309,69 +357,128 @@ async function baixar(url: string): Promise<string> {
   return texto;
 }
 
-/** Séries de todos os canais entre `de` e `ate` (instantes locais). */
-async function baixarSeries(de: number, ate: number, agora: number): Promise<Series> {
-  // Rede observada (produto 70, já horária): janela mais larga que o período, porque ela
-  // devolve o período deslocado em 3 h em relação ao pedido (DI 04:00 → dados a partir das
-  // 07:00). As horas mostradas batem com a planilha da EMAE; filtra-se depois pela hora.
-  const di70 = de - 4 * HORA;
-  const df70 = ate + HORA;
-  // Redes telemétricas (leitura a cada 10 min): só a leitura horária (STEP=60). O passo conta
-  // a partir do fim do período quando há leitura nele, por isso o fim é uma hora cheia já
-  // passada (com 20 min de folga para a leitura chegar ao SAISP); se ainda não chegou, o passo
-  // sai desalinhado e o canal é lido de novo sem passo.
-  const folga = local(agora) - 20 * 60_000;
-  const limite = folga - (folga % HORA);
-  const diTel = de - HORA;
-  const dfTel = Math.min(ate, limite);
-  const dfTelCompleto = ate + HORA;
+type Serie = Map<string, Record<string, number>>;
+type Lido = { serie: Serie; falhas: number };
 
-  let urls = new Map<number, string>(
-    Object.entries(CANAIS).map(([c, p]) => [Number(c), p === PRODUTO_REFERENCIA ? urlCanal(Number(c), p, di70, df70) : urlCanal(Number(c), p, diTel, dfTel, '60')]),
-  );
-  const series: Series = new Map();
-  const erros = new Map<number, string>();
-  for (let tentativa = 1; urls.size && tentativa <= 3; tentativa++) {
-    const refazer = new Map<number, string>();
-    const pares = [...urls];
-    const respostas = await Promise.allSettled(pares.map(([, url]) => baixar(url)));
-    respostas.forEach((r, i) => {
-      const [canal, url] = pares[i]!;
-      if (r.status === 'rejected') {
-        if (r.reason instanceof ErroLogin) throw r.reason;
-        erros.set(canal, (r.reason as Error).message);
-        refazer.set(canal, url);
-        return;
-      }
-      const serie = lerTabelaCanal(r.value);
-      if (serie.size && ![...serie.keys()].some((k) => k.endsWith(':00')) && url.includes('STEP=60')) {
-        // O passo não caiu nas horas cheias (faltou a leitura do fim do período): todas as leituras
-        refazer.set(canal, urlCanal(canal, CANAIS[canal]!, diTel, dfTelCompleto));
-        return;
-      }
-      series.set(canal, serie);
-      erros.delete(canal);
-    });
-    urls = refazer;
-  }
-  if (erros.size === Object.keys(CANAIS).length) {
-    throw new ErroFonte(`Não foi possível acessar o SAISP: ${[...erros].map(([c, e]) => `${c} (${e})`).join('; ')}`);
-  }
-  return series;
+/** Horas cheias ("…:00") da série entre `de` e `ate` (instantes locais, inclusive). */
+function horasCheias(serie: Serie, de: number, ate: number): number {
+  const [a, b] = [chaveHora(de), chaveHora(ate)];
+  return [...serie.keys()].filter((k) => k.endsWith(':00') && k >= a && k <= b).length;
 }
 
-type DiaMontado = Pick<PlanilhaEmae, 'aba' | 'salva_em' | 'linhas' | 'linhas_anterior'>;
+/** Última hora cheia já passada com 20 min de folga (a leitura das telemétricas leva um tempo até chegar ao SAISP). */
+function limiteTelemetria(agora: number): number {
+  const folga = local(agora) - 20 * 60_000;
+  return folga - (folga % HORA);
+}
 
-/** O dia pedido e o anterior numa só leva de consultas; `podeVoltar`: sem nenhuma hora lançada, usa o dia anterior. */
+/** Um canal entre `de` e `ate` (instantes locais) numa consulta só; lança se o SAISP não responder. */
+async function lerCanalInteiro(canal: number, de: number, ate: number, agora: number): Promise<Serie> {
+  const produto = CANAIS[canal]!;
+  // Rede observada (produto 70, já horária): janela mais larga que o período, porque ela
+  // devolve o período deslocado em 3 h. As horas mostradas batem com a planilha da EMAE;
+  // filtra-se depois pela hora.
+  if (produto === PRODUTO_REFERENCIA) return lerTabelaCanal(await baixarTentando(urlCanal(canal, produto, de - 4 * HORA, ate + HORA)));
+  // Redes telemétricas (leitura a cada 10 min): só a leitura horária (STEP=60). O passo conta
+  // a partir do fim do período quando há leitura nele, por isso o fim é uma hora cheia já
+  // passada; se a leitura dela ainda não chegou, o passo sai desalinhado e o canal é lido de
+  // novo sem passo.
+  const serie = lerTabelaCanal(await baixarTentando(urlCanal(canal, produto, de - HORA, Math.min(ate, limiteTelemetria(agora)), '60')));
+  if (!serie.size || [...serie.keys()].some((k) => k.endsWith(':00'))) return serie;
+  return lerTabelaCanal(await baixarTentando(urlCanal(canal, produto, de - HORA, ate + HORA)));
+}
+
+/** Um canal em blocos de 6 h a partir de `de` (para quando o SAISP corta a resposta). Bloco sem resposta conta como falha. */
+async function lerCanalEmBlocos(canal: number, de: number, ate: number, agora: number): Promise<Lido> {
+  const produto = CANAIS[canal]!;
+  const limite = limiteTelemetria(agora);
+  const blocos: Promise<Serie>[] = [];
+  for (let ini = de; ini <= ate; ini += SAISP_MAX_LINHAS * HORA) {
+    const fim = ini + (SAISP_MAX_LINHAS - 1) * HORA;
+    if (produto === PRODUTO_REFERENCIA) {
+      blocos.push(baixarTentando(urlCanal(canal, produto, ini - DESLOCAMENTO_OBSERVADA, fim - DESLOCAMENTO_OBSERVADA)).then(lerTabelaCanal));
+      continue;
+    }
+    if (Math.min(fim, limite) < ini) break;
+    blocos.push(
+      (async () => {
+        // Sem passo, as leituras de 10 min também seriam cortadas: o passo desalinhado (faltou a
+        // leitura do fim do bloco) é pedido de novo terminando uma hora antes.
+        for (let df = Math.min(fim, limite); df >= ini; df -= HORA) {
+          const s = lerTabelaCanal(await baixarTentando(urlCanal(canal, produto, ini, df, '60')));
+          if (!s.size || horasCheias(s, ini, fim) > 0) return s;
+        }
+        return new Map();
+      })(),
+    );
+  }
+  const lidos = await Promise.allSettled(blocos);
+  const serie: Serie = new Map();
+  let falhas = 0;
+  for (const r of lidos) {
+    if (r.status === 'rejected') {
+      if (r.reason instanceof ErroLogin) throw r.reason;
+      falhas++;
+    } else for (const [k, v] of r.value) serie.set(k, v);
+  }
+  return { serie, falhas };
+}
+
+/** Um canal entre `de` e `ate`: numa consulta; resposta cortada (até 6 leituras num período maior), em blocos de 6 h. */
+async function lerCanal(canal: number, de: number, ate: number, agora: number): Promise<Lido> {
+  const serie = await lerCanalInteiro(canal, de, ate, agora);
+  const horaAtual = local(agora) - (local(agora) % HORA);
+  const esperadas = Math.floor((Math.min(ate, horaAtual) - de) / HORA) + 1;
+  if (serie.size === 0 || serie.size > SAISP_MAX_LINHAS || esperadas <= SAISP_MAX_LINHAS) return { serie, falhas: 0 };
+  const blocos = await lerCanalEmBlocos(canal, de, Math.min(ate, horaAtual), agora);
+  return blocos.serie.size >= serie.size ? blocos : { serie, falhas: blocos.falhas };
+}
+
+/** Séries de todos os canais entre `de` e `ate` (instantes locais) e quantas consultas ficaram sem resposta. */
+async function baixarSeries(de: number, ate: number, agora: number): Promise<{ series: Series; falhas: number }> {
+  const canais = Object.keys(CANAIS).map(Number);
+  const lidos = await Promise.allSettled(canais.map((c) => lerCanal(c, de, ate, agora)));
+  const series: Series = new Map();
+  const erros: string[] = [];
+  let falhas = 0;
+  lidos.forEach((r, i) => {
+    if (r.status === 'fulfilled') {
+      series.set(canais[i]!, r.value.serie);
+      falhas += r.value.falhas;
+      return;
+    }
+    if (r.reason instanceof ErroLogin) throw r.reason;
+    erros.push(`${canais[i]} (${(r.reason as Error).message})`);
+    falhas++;
+  });
+  if (erros.length === canais.length) throw new ErroFonte(`Não foi possível acessar o SAISP: ${erros.join('; ')}`);
+  return { series, falhas };
+}
+
+type DiaMontado = Pick<PlanilhaEmae, 'aba' | 'salva_em' | 'linhas' | 'linhas_anterior' | 'linhas_anterior2' | 'aviso'>;
+
+/**
+ * O dia pedido, o anterior (base da variação de 24 h: a mesma hora um dia antes) e as
+ * 01h–07h de dois dias antes numa só leva de consultas, das 01h do dia anterior às 07h
+ * do seguinte. `podeVoltar`: sem nenhuma hora lançada, usa o dia anterior.
+ */
 async function montar(dia: string, podeVoltar: boolean, agora: number): Promise<DiaMontado> {
   const doDia = async (d: string) => {
     const inicio = as07(d);
-    const series = await baixarSeries(inicio - 24 * HORA, inicio + 24 * HORA, agora);
-    return { dia: d, ...linhasDoDia(series, d), anterior: linhasDoDia(series, somarDias(d, -1)).linhas };
+    const { series, falhas } = await baixarSeries(inicio - 30 * HORA, inicio + 24 * HORA, agora);
+    const [anterior, anterior2] = [-1, -2].map((n) => linhasDoDia(series, somarDias(d, n)).linhas);
+    return { dia: d, falhas, ...linhasDoDia(series, d), anterior: anterior!, anterior2: anterior2! };
   };
   let r = await doDia(dia);
   if (r.ultimo === null && podeVoltar) r = await doDia(somarDias(dia, -1));
-  return { aba: dmy(r.dia), salva_em: r.ultimo === null ? null : dmyHora(r.ultimo), linhas: r.linhas, linhas_anterior: r.anterior };
+  return {
+    aba: dmy(r.dia),
+    salva_em: r.ultimo === null ? null : dmyHora(r.ultimo),
+    linhas: r.linhas,
+    linhas_anterior: r.anterior,
+    linhas_anterior2: r.anterior2,
+    ...(r.falhas ? { aviso: `${r.falhas} consulta(s) ao SAISP sem resposta: alguns valores podem estar faltando.` } : {}),
+  };
 }
 
 /**
@@ -394,11 +501,16 @@ export async function emaeSaisp(aba = '', agora = Date.now()): Promise<PlanilhaE
     dia = ymd;
   }
   const fechado = pedida !== '' && dia < somarDias(diaAtual, -1);
-  const chave = pedida ? dia : `atual:${diaAtual}`;
-  const l = await lembrar('emae_saisp', chave, fechado ? TTL_FECHADO : TTL_ABERTO, () => montar(dia, !pedida, agora), {
-    esperaFalhaSeg: 60,
-    validadeMaxSeg: fechado ? undefined : 6 * 3600,
-  });
+  // "v2": as respostas guardadas antes de 01/12/2026 não têm linhas_anterior2 (o sumário as lê)
+  const chave = `v2:${pedida ? dia : `atual:${diaAtual}`}`;
+  const buscar = () => montar(dia, !pedida, agora);
+  const opcoes = { esperaFalhaSeg: 60, validadeMaxSeg: fechado ? undefined : 6 * 3600 };
+  let l = await lembrar('emae_saisp', chave, fechado ? TTL_FECHADO : TTL_ABERTO, buscar, opcoes);
+  // Com consultas sem resposta (aviso), o dia encerrado não fica guardado por 6 h: passados
+  // 2 min, tenta de novo (prazo 0 = vencido); se o SAISP falhar, fica o que já havia.
+  if (l?.valor.aviso && !l.desatualizado && Date.now() - l.obtidoEm.getTime() > TTL_ABERTO * 1000) {
+    l = (await lembrar('emae_saisp', chave, 0, buscar, opcoes)) ?? l;
+  }
   if (!l) return falha(502, ultimoErro('emae_saisp', chave) ?? 'Não foi possível acessar o SAISP.');
   return { ok: true, origem: 'saisp', ...l.valor, abas, desatualizado: l.desatualizado };
 }

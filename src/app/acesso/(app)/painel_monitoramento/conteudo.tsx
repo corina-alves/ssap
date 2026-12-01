@@ -40,7 +40,7 @@ const ICONE: Record<Classe, string> = {
 
 /** Tamanho das imagens dos esquemas (as mesmas dos sumários), para a proporção. */
 const TAMANHO_ESQUEMA: Record<SistemaPainel['chave'], { width: number; height: number }> = {
-  'tiete-pinheiros': { width: 2172, height: 569 },
+  'tiete-pinheiros': { width: 1872, height: 622 },
   ribeira: { width: 921, height: 410 },
 };
 
