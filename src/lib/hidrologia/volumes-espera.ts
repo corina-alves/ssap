@@ -131,6 +131,8 @@ export type LinhaReservatorio = {
   /** operacional (%) de cada período: um valor ou a faixa, se muda de mês a mês */
   periodo: Record<Periodo, Faixa>;
   atualPct: number | null;
+  /** volume útil (hm³) na mesma leitura do atualPct */
+  atualHm3: number | null;
   dataAtual: string | null;
   /** operacional (%) do mês da leitura */
   limiteMes: number | null;
@@ -194,12 +196,13 @@ export async function volumesEspera(sistema: string, hoje: string) {
           operacional,
           periodo,
           atualPct: ultimo ? arred(ultimo.valor) : null,
+          atualHm3: doDia ? arred(doDia.valor) : null,
           dataAtual: ultimo?.data ?? null,
           limiteMes: ultimo ? (operacional[Number(ultimo.data.slice(5, 7)) - 1] ?? null) : null,
         };
         return { linha, hm3 };
       } catch (e) {
-        const linha: LinhaReservatorio = { nome: r.nome, mensal: { volume: Array(12).fill(null), volumeAnterior: Array(12).fill(null) }, utilHm3: null, operacional, periodo, atualPct: null, dataAtual: null, limiteMes: null, erro: (e as Error).message };
+        const linha: LinhaReservatorio = { nome: r.nome, mensal: { volume: Array(12).fill(null), volumeAnterior: Array(12).fill(null) }, utilHm3: null, operacional, periodo, atualPct: null, atualHm3: null, dataAtual: null, limiteMes: null, erro: (e as Error).message };
         return { linha, hm3: [] as Ponto[] };
       }
     }),

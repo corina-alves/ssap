@@ -50,6 +50,26 @@
 .acp-linha-clicavel th a:hover { text-decoration: underline; }
 .acp-tabela tbody tr.acp-linha-clicavel--ativa > * { background: #dbe6ff; box-shadow: inset 0 0 0 0 transparent; }
 .acp-tabela tbody tr.acp-linha-clicavel--ativa > th { border-left: 4px solid var(--marca-azul); }
+/* Listras sem contar a linha do gráfico, para as de baixo não trocarem de cor (regra à parte: sem suporte a "of", só ela cai). */
+.acp-tabela tbody tr:nth-child(even of :not(.acp-grafico-linha)) > * { background: #f3f7ff; }
+.acp-tabela tbody tr:nth-child(odd of :not(.acp-grafico-linha)) > * { background: var(--bs-table-bg, #fff); }
+.acp-tabela tbody tr.acp-linha-clicavel:hover > * { background: #e6eeff; }
+.acp-tabela tbody tr.acp-linha-clicavel.acp-linha-clicavel--ativa > * { background: #dbe6ff; }
+
+/* Seta no fim da linha: avisa que ela abre o gráfico; gira para cima com ele aberto. */
+.acp-tabela .acp-seta-celula { width: 1%; padding-left: 4px; padding-right: 12px; text-align: center; }
+.acp-seta { display: inline-block; color: var(--marca-azul); font-size: 1rem; -webkit-text-stroke: .6px; transition: transform .2s; }
+.acp-linha-clicavel:hover .acp-seta { color: var(--marca-azul-escuro); }
+.acp-linha-clicavel--ativa .acp-seta { transform: rotate(180deg); }
+
+/* Gráfico do reservatório clicado, numa linha logo abaixo da dele (LinhaGrafico), com a borda da linha ativa.
+   O scroll-margin faz a rolagem ao abrir mostrar também a linha clicada e descontar a barra do topo (63px).
+   O corpo com width: 0 / min-width: 100% não deixa o gráfico alargar a tabela. */
+.acp-tabela tbody tr.acp-grafico-linha > td {
+    padding: 10px 14px 14px; background: #eef3ff; border-left: 4px solid var(--marca-azul);
+    scroll-margin-top: calc(63px + 3.5rem); scroll-margin-bottom: 16px;
+}
+.acp-grafico-linha__corpo { width: 0; min-width: 100%; padding: 12px 14px; border: 1px solid #d5e0f5; border-radius: 8px; background: #fff; }
 
 @media (max-width: 575.98px) {
     .acp-cartoes { grid-template-columns: 1fr; }

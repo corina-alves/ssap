@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Fragment } from 'react';
 import { Cabecalho, Mensagem } from '@/components/acesso/pecas';
 import { SelectAutoEnvio } from '@/components/site/auto-envio';
 import { exigirSala } from '@/lib/auth/acl';
@@ -8,7 +9,7 @@ import { PERMISSAO_PAINEL, SALA_PAINEL } from '@/lib/hidrologia/painel-interativ
 import { MESES, periodoDoMes, ROTULO_PERIODO, SISTEMAS, volumesEspera, type Faixa, type Periodo } from '@/lib/hidrologia/volumes-espera';
 import { hojeSp } from '@/lib/integracoes/comum';
 import { GraficoVolumesEspera } from '../graficos';
-import { LinhaClicavel } from '../linha-clicavel';
+import { LinhaClicavel, LinhaGrafico } from '../linha-clicavel';
 import '@/styles/acesso/acompanhamento.css';
 
 export const metadata: Metadata = { title: 'Volumes de espera e operacional' };
@@ -19,6 +20,8 @@ const num = (v: number | null | undefined, casas = 1) =>
 /** Um valor, ou "mín.–máx." quando muda de mês a mês no período. */
 const fx = (f: Faixa) => (!f ? '—' : f.min === f.max ? num(f.min) : `${num(f.min)}–${num(f.max)}`);
 const espera = (f: Faixa): Faixa => (f ? { min: Math.round((100 - f.max) * 10) / 10, max: Math.round((100 - f.min) * 10) / 10 } : null);
+/** Espera em hm³: a fração (%) do volume útil total do reservatório. */
+const emHm3 = (util: number | null, f: Faixa): Faixa => (util === null || !f ? null : { min: (util * f.min) / 100, max: (util * f.max) / 100 });
 
 /** Situação do volume atual × operacional do mês. */
 function Situacao({ atual, limite }: { atual: number | null; limite: number | null }) {
@@ -38,7 +41,8 @@ function Situacao({ atual, limite }: { atual: number | null; limite: number | nu
  * Acompanhamento — volumes de espera e operacional dos sistemas produtores.
  * Só o Cantareira tem os períodos chuvoso (dez–mai) e seco (jun–nov); nos
  * outros, cartões e tabela mostram o mês atual. Clicar num reservatório da
- * tabela troca o gráfico pelo dele (?reservatorio=). Mesmo acesso do Painel
+ * tabela abre o gráfico dele logo abaixo da linha (?reservatorio=); o do
+ * sistema fica sempre abaixo da tabela. Mesmo acesso do Painel
  * interativo: visualizar_dashboard na Sala Alfredo Pisani.
  */
 export default async function VolumesEspera({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -83,11 +87,26 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
     </div>
   );
 
-  // gráficos: o do reservatório clicado na tabela e, abaixo dele, o do sistema (sempre)
-  const graficos = [
-    selecionado && { chave: 'reservatorio', titulo: selecionado.nome, volume: selecionado.mensal.volume, anterior: selecionado.mensal.volumeAnterior, operacional: selecionado.operacional },
-    mensal && { chave: 'sistema', titulo: `Sistema ${def.nome}`, volume: mensal.volume, anterior: mensal.volumeAnterior, operacional: mensal.operacional },
-  ].filter((g) => !!g);
+  /** colunas da tabela: reservatório, volume total, espera e operacional de cada período (% e hm³), volume atual (% e hm³), situação e a seta */
+  const colunas = 1 + 1 + (def.periodos ? 8 : 4) + 2 + 1 + 1;
+  // gráficos: o do reservatório clicado abre na tabela, logo abaixo da linha dele; o do sistema fica sempre abaixo da tabela
+  const grafico = (g: { titulo: string; volume: (number | null)[]; anterior: (number | null)[]; operacional: (number | null)[]; fechar?: boolean }) => (
+    <>
+      <div className="acp-grafico-cabeca">
+        <h2>Volume útil × operacional, mês a mês — {g.titulo}</h2>
+        {g.fechar && (
+          <Link href={href()} scroll={false} className="btn btn-sm btn-outline-primary">
+            <i className="bi bi-x-lg" /> Fechar
+          </Link>
+        )}
+      </div>
+      <p className="acp-nota mt-0 mb-2">
+        Barras: volume útil nos últimos 12 meses, no último dia com leitura de cada mês (SSD), em laranja quando acima do operacional. Linhas: volume operacional da tabela e o
+        volume do mesmo mês um ano antes.
+      </p>
+      <GraficoVolumesEspera meses={meses} volume={g.volume} anterior={g.anterior} operacional={g.operacional} periodos={def.periodos} />
+    </>
+  );
 
   return (
     <>
@@ -122,101 +141,135 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
         </Mensagem>
       )}
 
-      {/* Cartões: volume útil total e volume de espera. Os do operacional estão ocultos; para voltar,
-          {cartao('Operacional', 'chuvoso' | 'seco', 'operacional')} ou {cartaoMes('Operacional', 'operacional')}. */}
-      <div className={`acp-cartoes${def.periodos ? '' : ' acp-cartoes--mes'}`}>
+      {/* Cartões: só o volume útil total. Os de espera e do operacional estão ocultos; para voltar, usar
+          className={`acp-cartoes${def.periodos ? '' : ' acp-cartoes--mes'}`} e, depois do volume útil total,
+          {def.periodos ? <>{cartao('Volume de espera', 'chuvoso', 'espera')}{cartao('Volume de espera', 'seco', 'espera')}</> : cartaoMes('Volume de espera', 'espera')}
+          (operacional: cartao('Operacional', 'chuvoso' | 'seco', 'operacional') ou cartaoMes('Operacional', 'operacional')). */}
+      <div className="acp-cartoes">
         <div className="acp-cartao acp-cartao--sistema">
           <span className="acp-cartao__rotulo">Volume útil total</span>
           <strong>{num(capacidadeHm3)} hm³</strong>
         </div>
-        {def.periodos ? (
-          <>
-            {cartao('Volume de espera', 'chuvoso', 'espera')}
-            {cartao('Volume de espera', 'seco', 'espera')}
-          </>
-        ) : (
-          cartaoMes('Volume de espera', 'espera')
-        )}
       </div>
 
       <div className="acesso-card acp-tabela mb-3">
         <p className="acp-nota mt-0 mb-2">
-          <i className="bi bi-hand-index" /> Clique num reservatório para ver o gráfico dele, acima do gráfico do sistema.
+          <i className="bi bi-hand-index" /> Clique num reservatório para ver o gráfico dele, logo abaixo da linha. O gráfico do sistema fica abaixo da tabela.
         </p>
         <div className="table-responsive">
           <table className="table align-middle mb-0">
             <thead>
               <tr className="acp-titulos">
                 <th rowSpan={2}>Reservatório</th>
-                <th className="text-end">Volume total</th>
+                <th className="text-center">Volume total</th>
+                {/* Espera e operacional de cada período (ou do mês), em % e hm³. Oculta: <th className="text-center">Oper. do mês</th>,
+                    com "%" na linha das unidades (a situação no mês continua usando o operacional do mês). */}
                 {def.periodos ? (
                   <>
-                    <th className="text-end">Espera dez–mai</th>
-                    <th className="text-end">Oper. dez–mai</th>
-                    <th className="text-end">Espera jun–nov</th>
-                    <th className="text-end">Oper. jun–nov</th>
-                    <th className="text-end">Oper. do mês</th>
+                    <th colSpan={2} className="text-center">
+                      Espera dez–mai
+                    </th>
+                    <th colSpan={2} className="text-center">
+                      Operacional dez–mai
+                    </th>
+                    <th colSpan={2} className="text-center">
+                      Espera jun–nov
+                    </th>
+                    <th colSpan={2} className="text-center">
+                      Operacional jun–nov
+                    </th>
                   </>
                 ) : (
                   <>
-                    <th className="text-end">Espera{doMes}</th>
-                    <th className="text-end">Operacional{doMes}</th>
+                    <th colSpan={2} className="text-center">
+                      Espera{doMes}
+                    </th>
+                    <th colSpan={2} className="text-center">
+                      Operacional{doMes}
+                    </th>
                   </>
                 )}
-                {/* Oculta: <th className="text-end">Volume atual</th> */}
+                <th colSpan={2} className="text-center" title={leitura ? `Leitura do SSD de ${dataBr(leitura)}` : undefined}>
+                  Volume atual
+                </th>
                 <th rowSpan={2}>Situação no mês</th>
+                <th rowSpan={2} className="acp-seta-celula">
+                  <span className="visually-hidden">Gráfico</span>
+                </th>
               </tr>
-              {/* unidade de cada coluna (hm³, %, m³/s...) */}
+              {/* unidade de cada coluna (hm³, %, m³/s...): espera, operacional e volume atual em % e em hm³ */}
               <tr className="acp-unidades">
                 <th className="text-center">hm³</th>
-                {Array.from({ length: def.periodos ? 5 : 2 }, (_, i) => (
-                  <th key={i} className="text-center">
-                    %
-                  </th>
+                {/* espera e operacional de cada período (2 ou 1) e o volume atual */}
+                {Array.from({ length: def.periodos ? 5 : 3 }, (_, i) => (
+                  <Fragment key={i}>
+                    <th className="text-center">%</th>
+                    <th className="text-center">hm³</th>
+                  </Fragment>
                 ))}
-                {/* Oculta: <th className="text-center">%</th> (volume atual) */}
               </tr>
             </thead>
             <tbody>
               {linhas.map((l) => {
                 const operMes = l.operacional[mesAtual - 1] ?? null;
+                const esperaMes = operMes === null ? null : 100 - operMes;
+                const ativa = selecionado?.nome === l.nome;
+                /** clicar abre o gráfico; com ele aberto, fecha */
+                const destino = ativa ? href() : href(l.nome);
                 return (
-                  <LinhaClicavel key={l.nome} href={href(l.nome)} ativa={selecionado?.nome === l.nome}>
-                    <th scope="row">
-                      <Link href={href(l.nome)} scroll={false}>
-                        {l.nome}
-                      </Link>
-                    </th>
-                    <td className="text-end">{num(l.utilHm3)}</td>
-                    {def.periodos ? (
-                      <>
-                        <td className="text-end">{fx(espera(l.periodo.chuvoso))}</td>
-                        <td className="text-end">{fx(l.periodo.chuvoso)}</td>
-                        <td className="text-end">{fx(espera(l.periodo.seco))}</td>
-                        <td className="text-end">{fx(l.periodo.seco)}</td>
-                        <td className="text-end">{num(l.limiteMes)}</td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="text-end">{num(operMes === null ? null : 100 - operMes)}</td>
-                        <td className="text-end">{num(operMes)}</td>
-                      </>
+                  <Fragment key={l.nome}>
+                    <LinhaClicavel href={destino} ativa={ativa}>
+                      <th scope="row">
+                        <Link href={destino} scroll={false} aria-expanded={ativa}>
+                          {l.nome}
+                        </Link>
+                      </th>
+                      <td className="text-center">{num(l.utilHm3)}</td>
+                      {/* Oculta: <td className="text-center">{num(l.limiteMes)}</td> (operacional do mês). */}
+                      {def.periodos ? (
+                        <>
+                          <td className="text-center">{fx(espera(l.periodo.chuvoso))}</td>
+                          <td className="text-center">{fx(emHm3(l.utilHm3, espera(l.periodo.chuvoso)))}</td>
+                          <td className="text-center">{fx(l.periodo.chuvoso)}</td>
+                          <td className="text-center">{fx(emHm3(l.utilHm3, l.periodo.chuvoso))}</td>
+                          <td className="text-center">{fx(espera(l.periodo.seco))}</td>
+                          <td className="text-center">{fx(emHm3(l.utilHm3, espera(l.periodo.seco)))}</td>
+                          <td className="text-center">{fx(l.periodo.seco)}</td>
+                          <td className="text-center">{fx(emHm3(l.utilHm3, l.periodo.seco))}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="text-center">{num(esperaMes)}</td>
+                          <td className="text-center">{num(esperaMes === null || l.utilHm3 === null ? null : (l.utilHm3 * esperaMes) / 100)}</td>
+                          <td className="text-center">{num(operMes)}</td>
+                          <td className="text-center">{num(operMes === null || l.utilHm3 === null ? null : (l.utilHm3 * operMes) / 100)}</td>
+                        </>
+                      )}
+                      <td className="text-center fw-semibold">{num(l.atualPct)}</td>
+                      <td className="text-center fw-semibold">{num(l.atualHm3)}</td>
+                      <td>
+                        <Situacao atual={l.atualPct} limite={l.limiteMes} />
+                      </td>
+                      {/* seta: avisa que a linha abre o gráfico (vira para cima com ele aberto) */}
+                      <td className="acp-seta-celula" title={ativa ? 'Fechar o gráfico' : 'Ver o gráfico'}>
+                        <i className="bi bi-chevron-down acp-seta" aria-hidden="true" />
+                      </td>
+                    </LinhaClicavel>
+                    {ativa && (
+                      <LinhaGrafico colunas={colunas}>
+                        {grafico({ titulo: l.nome, volume: l.mensal.volume, anterior: l.mensal.volumeAnterior, operacional: l.operacional, fechar: true })}
+                      </LinhaGrafico>
                     )}
-                    {/* Oculta (a situação no mês continua usando o volume atual):
-                    <td className="text-end fw-semibold">{num(l.atualPct)}</td> */}
-                    <td>
-                      <Situacao atual={l.atualPct} limite={l.limiteMes} />
-                    </td>
-                  </LinhaClicavel>
+                  </Fragment>
                 );
               })}
             </tbody>
           </table>
         </div>
         <p className="acp-nota">
-          Operacional (%): planilha de volumes operacionais mensais. Espera (%) = 100 − operacional.
-          {def.periodos && varia && ' Faixas (mín.–máx.) quando o operacional muda de mês a mês no período.'} Volume total e volume atual (usado na
-          situação do mês): SSD SP Águas.
+          Operacional (%): tabela de volumes operacionais mensais. Espera (%) = 100 − operacional. Em hm³, espera e operacional são a parte do volume total.
+          {def.periodos && varia && ' Faixas (mín.–máx.) quando o operacional muda de mês a mês no período.'} Volume total e volume atual (última
+          leitura, usada na situação do mês): SSD SP Águas.
         </p>
         <dl className="acp-legenda">
           <dt>Volume útil total</dt>
@@ -228,23 +281,11 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
         </dl>
       </div>
 
-      {graficos.map((g) => (
-        <div key={g.chave} className="acesso-card acp-grafico-cartao mb-3" id={`grafico-${g.chave}`}>
-          <div className="acp-grafico-cabeca">
-            <h2>Volume útil × operacional, mês a mês — {g.titulo}</h2>
-            {g.chave === 'reservatorio' && (
-              <Link href={href()} scroll={false} className="btn btn-sm btn-outline-primary">
-                <i className="bi bi-x-lg" /> Fechar
-              </Link>
-            )}
-          </div>
-          <p className="acp-nota mt-0 mb-2">
-            Barras: volume útil nos últimos 12 meses, no último dia com leitura de cada mês (SSD), em laranja quando acima do operacional. Linhas: volume operacional da planilha e o
-            volume do mesmo mês um ano antes.
-          </p>
-          <GraficoVolumesEspera meses={meses} volume={g.volume} anterior={g.anterior} operacional={g.operacional} periodos={def.periodos} />
+      {mensal && (
+        <div className="acesso-card acp-grafico-cartao mb-3" id="grafico-sistema">
+          {grafico({ titulo: `Sistema ${def.nome}`, volume: mensal.volume, anterior: mensal.volumeAnterior, operacional: mensal.operacional })}
         </div>
-      ))}
+      )}
     </>
   );
 }
