@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import '@/styles/legado/estilo-inicio.css';
@@ -450,7 +451,12 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
               {DESTAQUES.map((d) => (
                 <div className="col" key={d.titulo}>
                   <Atalho href={d.href} externo={d.externo} className={`dq-card dq-card--${d.cor}`}>
-                    {d.img && <span className="dq-card__fundo" style={{ backgroundImage: `url('/legado/img/${d.img}')` }} />}
+                    {d.img && (
+                      <span className="dq-card__fundo">
+                        {/* Largura que a foto ocupa com "cover" (medida em 02/12/2026): até 572 px a partir de 1200 px de tela, 508 px abaixo. */}
+                        <Image src={`/legado/img/${d.img}`} alt="" fill sizes="(min-width: 1200px) 572px, 508px" />
+                      </span>
+                    )}
                     <span className="dq-card__icone">
                       <i className={`bi ${d.icone}`} />
                     </span>

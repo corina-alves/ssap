@@ -8,6 +8,7 @@ node_modules
 # dados e segredos — nunca entram na imagem
 storage
 backups
+imagens-originais
 secrets
 deploy/certs
 .env

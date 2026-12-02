@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BotaoTopo } from './botao-topo';
@@ -83,8 +84,8 @@ export function Rodape() {
           <div className="container">
             <div className="sssp-footer__grid">
               <div className="sssp-footer__brand">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/legado/logo/spaguas_white.png" alt="SP Águas" />
+                {/* Exibido com 40 px de altura (sssp-system.css); mesmo width/height do cabeçalho, para usar o mesmo arquivo. */}
+                <Image src="/legado/logo/spaguas_white.png" alt="SP Águas" width={69} height={46} />
                 <strong>Sala de Situação São Paulo</strong>
                 <span>Alfredo Pisani — SP Águas, Agência de Águas do Estado de São Paulo</span>
               </div>

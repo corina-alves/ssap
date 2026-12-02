@@ -3,9 +3,11 @@
     --rs-cor: #0a84ff; --rs-tag: #0b57d0;
     position: relative; height: 100%; overflow: hidden; display: flex; flex-direction: column;
     padding: 26px 24px 24px; border-radius: 22px; color: #fff; text-decoration: none;
-    background-size: cover; background-position: center;
+    isolation: isolate; /* a foto (z-index -1) fica dentro do cartão, sob o degradê do ::before */
     box-shadow: 0 12px 29px rgba(17, 54, 87, .18); transition: transform .28s ease, box-shadow .28s ease;
 }
+/* Foto de fundo (next/image com fill): mesmo enquadramento do antigo background cover/center. */
+.rs-card > .rs-card__foto { z-index: -1; object-fit: cover; object-position: center; }
 .rs-card--verde { --rs-cor: #12b76a; --rs-tag: #0e7a43; }
 .rs-card::before {
     content: ''; position: absolute; inset: 0;

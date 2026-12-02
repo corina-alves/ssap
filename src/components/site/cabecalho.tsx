@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
@@ -102,8 +103,8 @@ export function Cabecalho() {
     <nav className="navbar navbar-expand-xl menu sticky-top" aria-label="Navegação principal">
       <div className="container sssp-nav-shell">
         <Link className="navbar-brand sssp-brand" href="/" aria-label="Sala de Situação Alfredo Pisani - Início">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/legado/logo/spaguas_white.png" alt="SP-Águas" className="sssp-brand-logo" />
+          {/* Tamanho exibido 69×46 (40 px de altura no celular, header.css); o mesmo do rodapé, que reaproveita o arquivo. */}
+          <Image src="/legado/logo/spaguas_white.png" alt="SP-Águas" width={69} height={46} preload className="sssp-brand-logo" />
           <span className="sssp-brand-copy d-none d-sm-flex">
             <strong>Sala de Situação</strong>
             <small>Alfredo Pisani</small>

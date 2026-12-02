@@ -13,7 +13,7 @@
     padding: 30px 38px; border-radius: 22px; overflow: hidden; color: #fff;
     background:
         linear-gradient(90deg, var(--marca-profundo) 0%, rgba(6, 42, 92, .96) 45%, rgba(6, 42, 92, .7) 100%),
-        url('/legado/img/curva_contingencia.png') right center / cover no-repeat,
+        url('/legado/img/curva_contingencia.webp') right center / cover no-repeat,
         var(--marca-profundo);
     box-shadow: 0 16px 38px rgba(6, 42, 92, .25);
 }
@@ -80,7 +80,8 @@
 .dq-card--laranja { --dq-cor: #f0812a; --dq-suave: #fde5d1; }
 
 /* Imagem do serviço à direita, esmaecida para o texto ficar legível. */
-.dq-card__fundo { position: absolute; inset: 0 0 0 30%; background-size: cover; background-position: center; }
+.dq-card__fundo { position: absolute; inset: 0 0 0 30%; }
+.dq-card__fundo img { object-fit: cover; object-position: center; } /* next/image com fill, como o antigo background cover/center */
 .dq-card__fundo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #fff 0%, rgba(255, 255, 255, .72) 45%, rgba(255, 255, 255, .25) 100%), linear-gradient(0deg, #fff 0%, rgba(255, 255, 255, 0) 55%); }
 .dq-card > :not(.dq-card__fundo) { position: relative; z-index: 1; }
 

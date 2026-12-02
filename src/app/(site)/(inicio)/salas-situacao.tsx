@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import mapa from '@/conteudo/ugrhi-mini.json';
 
@@ -64,6 +65,14 @@ const SALAS: Sala[] = [
   },
 ];
 
+/**
+ * Largura que a foto ocupa no cartão, por faixa de tela, para o navegador escolher o
+ * arquivo (next/image). Com "cover" a foto passa da largura do cartão quando ele é alto:
+ * ocupa max(largura, altura × proporção da foto). Medido em 02/12/2026 (maior valor das
+ * 4 fotos em cada faixa); se o texto dos cartões mudar muito, vale medir de novo.
+ */
+const TAMANHOS_FOTO = '(min-width: 1400px) 919px, (min-width: 992px) 680px, (min-width: 768px) 884px, (min-width: 576px) 743px, (min-width: 400px) 656px, 801px';
+
 /** Página inicial — "Rede de Salas de Situação": um cartão por sala, com a bacia destacada no mapa do Estado. */
 export function SalasSituacao() {
   return (
@@ -80,6 +89,7 @@ export function SalasSituacao() {
         {SALAS.map((s) => {
           const conteudo = (
             <>
+              <Image src={`/legado/img/${s.img}`} alt="" fill sizes={TAMANHOS_FOTO} className="rs-card__foto" />
               <span className="rs-card__tag">
                 <i className={`bi ${s.icone}`} />
                 {s.tag}
@@ -126,7 +136,7 @@ export function SalasSituacao() {
               </div>
             </>
           );
-          const atributos = { className: `rs-card rs-card--${s.cor}`, style: { backgroundImage: `url('/legado/img/${s.img}')` } };
+          const atributos = { className: `rs-card rs-card--${s.cor}` };
           return (
             <div className="col" key={s.tag}>
               {s.externo ? (

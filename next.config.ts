@@ -21,6 +21,14 @@ const nextConfig: NextConfig = {
   ...(process.env.WATCHPACK_POLLING === 'true' ? { watchOptions: { pollIntervalMs: 1000 } } : {}),
   // pg e argon2 (módulo nativo) rodam só no Node, fora do bundle.
   serverExternalPackages: ['pg', '@node-rs/argon2'],
+  // next/image (/_next/image): AVIF para quem aceita, senão WebP, qualidade padrão (75).
+  // Quem converte é o sharp, que já vem na imagem de produção.
+  images: {
+    formats: ['image/avif', 'image/webp'],
+    // Larguras padrão do Next + 2560: sem esse degrau, o celular de 360 px com tela de
+    // densidade 3 pulava de 2048 para 3840 nas fotos da Rede de Salas (precisa de ~2400 px).
+    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 2560, 3840],
+  },
   experimental: {
     // Upload de PDF de boletim (até 30 MB) + folga do multipart.
     serverActions: { bodySizeLimit: '31mb' },
