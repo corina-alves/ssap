@@ -12,7 +12,9 @@ import '@/styles/legado/pagina-inicio-cartoes.css';
 import { Esqueleto } from '@/components/carregamento';
 import { FonteOpenMeteo } from '@/components/fonte-open-meteo';
 import { texto } from '@/components/paginacao';
-import { dataBr, dataHora } from '@/lib/formato';
+import { dataBr, dataHora, hora } from '@/lib/formato';
+import { SITUACOES, situacaoRios } from '@/lib/hidrologia/situacao-rios';
+import { ESPERA_TELA_SEG } from '@/lib/integracoes/cache';
 import { hojeSp, textoReserva } from '@/lib/integracoes/comum';
 import { municipiosSP } from '@/lib/integracoes/ibge';
 import { CENTROIDES_SISTEMAS, previsaoSistemas } from '@/lib/integracoes/openmeteo';
@@ -117,6 +119,144 @@ function PrevisaoSistemasEsqueleto() {
 const intensidade = (mm: number | null) => (mm === null || mm <= 5 ? 'fraca' : mm <= 25 ? 'moderada' : mm <= 50 ? 'forte' : 'muito-forte');
 const ROTULO_INTENSIDADE = { fraca: 'fraca', moderada: 'moderada', forte: 'forte', 'muito-forte': 'muito forte' } as const;
 
+/** Situações fora do normal, da mais grave para a menos grave (mesma ordem e cores da tela da Defesa Civil). */
+const FORA_DO_NORMAL = ['extravasamento', 'emergencia', 'alerta', 'atencao'] as const;
+/** Quantos pontos listar: em dia de cheia passam de dezenas; os demais entram só na contagem. */
+const MAX_PONTOS_NIVEL = 5;
+const SETA_TENDENCIA = {
+  elevacao: { icone: 'bi-arrow-up', texto: 'subindo' },
+  reducao: { icone: 'bi-arrow-down', texto: 'descendo' },
+  estavel: { icone: 'bi-arrow-right', texto: 'estável' },
+} as const;
+
+/** Cabeçalho da caixa de níveis (também no esqueleto). */
+function NiveisCabeca({ quando }: { quando: React.ReactNode }) {
+  return (
+    <div className="sibh-top-head">
+      <strong> NÍVEIS DE RIOS E PISCINÕES </strong>
+      <span className="sibh-niveis__quando">{quando}</span>
+    </div>
+  );
+}
+
+/**
+ * Fluviômetros do SIBH que passaram de alguma cota (atenção, alerta, emergência,
+ * extravasamento): a contagem por situação e só os mais graves, maior excedência primeiro.
+ */
+async function NiveisRios() {
+  const s = await situacaoRios(false, ESPERA_TELA_SEG);
+  const geradoEm = new Date(s.gerado_em * 1000);
+  const velho = s.falhas.includes('medições da última hora');
+  if (!s.postos.length) {
+    return (
+      <div className="sibh-top sibh-niveis">
+        <NiveisCabeca quando="" />
+        <div className="sibh-error">
+          <i className="bi bi-cloud-slash fs-3 d-block mb-2" />
+          O SIBH não respondeu os níveis agora. Tente de novo em alguns minutos.
+        </div>
+      </div>
+    );
+  }
+  const fora = s.postos.filter((p) => p.situacao !== 'normal');
+  const normais = s.postos.length - fora.length;
+  const resto = Math.max(0, fora.length - MAX_PONTOS_NIVEL);
+  return (
+    <div className="sibh-top sibh-niveis">
+      <NiveisCabeca quando={velho ? `dados de ${dataHora(geradoEm)}` : `às ${hora(geradoEm)}`} />
+      <ul className="sibh-niveis__contagem" aria-label="Pontos por situação">
+        {FORA_DO_NORMAL.map((k) => {
+          const n = fora.filter((p) => p.situacao === k).length;
+          return (
+            <li key={k} className={`sibh-nv--${k}${n ? '' : ' is-zero'}`}>
+              <strong>{n}</strong>
+              <small>{SITUACOES[k]}</small>
+            </li>
+          );
+        })}
+      </ul>
+      <ul className="sibh-top-list">
+        {fora.length ? (
+          fora.slice(0, MAX_PONTOS_NIVEL).map((p) => (
+            <li key={p.id} className={`sibh-nivel-item sibh-nv--${p.situacao}`}>
+              <span className="sibh-nivel-marca" aria-hidden />
+              <div className="sibh-station">
+                <strong title={p.nome}>{p.nome}</strong>
+                <small>
+                  {p.cidade || p.prefixo}
+                  {p.piscinao && ' · Piscinão'} · {SITUACOES[p.situacao]}
+                  {p.tendencia && (
+                    <>
+                      {' '}
+                      · <i className={`bi ${SETA_TENDENCIA[p.tendencia].icone}`} aria-hidden /> {SETA_TENDENCIA[p.tendencia].texto}
+                    </>
+                  )}
+                </small>
+              </div>
+              <div className="sibh-nivel-valor" title={`Nível ${fmt(p.nivel, 2)} m; cota de ${SITUACOES[p.situacao].toLocaleLowerCase('pt-BR')} ${fmt(p.cota_ref, 2)} m`}>
+                +{fmt(p.acima, 2)} m
+              </div>
+            </li>
+          ))
+        ) : (
+          <li>
+            <div className="sibh-station">
+              <strong>Todos os pontos em condição normal.</strong>
+              <small> Nenhum rio, córrego ou piscinão monitorado passou da cota de atenção.</small>
+            </div>
+          </li>
+        )}
+      </ul>
+      <p className="sibh-niveis__rodape">
+        {resto > 0 && (
+          <>
+            <strong>
+              + {resto.toLocaleString('pt-BR')} {resto === 1 ? 'outro ponto fora do normal' : 'outros pontos fora do normal'}
+            </strong>{' '}
+            ·{' '}
+          </>
+        )}
+        {normais.toLocaleString('pt-BR')} de {s.postos.length.toLocaleString('pt-BR')} normais · valor = nível acima da cota
+      </p>
+    </div>
+  );
+}
+
+function NiveisRiosEsqueleto() {
+  return (
+    <div className="sibh-top sibh-niveis" role="status" aria-label="Carregando os níveis…">
+      <NiveisCabeca quando={<Esqueleto largura="3.5rem" altura="1em" style={{ margin: 0 }} />} />
+      <ul className="sibh-niveis__contagem" aria-hidden>
+        {FORA_DO_NORMAL.map((k) => (
+          <li key={k} className={`sibh-nv--${k} is-zero`}>
+            <Esqueleto className="esq-valor" largura="1.6rem" />
+            <small>{SITUACOES[k]}</small>
+          </li>
+        ))}
+      </ul>
+      <ul className="sibh-top-list" aria-hidden>
+        {Array.from({ length: MAX_PONTOS_NIVEL }, (_, i) => (
+          <li key={i}>
+            <div className="sibh-station">
+              {/* mesma altura das duas linhas de texto (nome e município) */}
+              <strong>
+                <Esqueleto largura="70%" altura="1em" style={{ margin: '.25em 0' }} />
+              </strong>
+              <small>
+                <Esqueleto largura="45%" altura="1em" style={{ margin: '.25em 0' }} />
+              </small>
+            </div>
+            <Esqueleto largura="3.5rem" altura="1.5rem" style={{ margin: 0 }} />
+          </li>
+        ))}
+      </ul>
+      <p className="sibh-niveis__rodape">
+        <Esqueleto largura="80%" altura="1em" style={{ margin: '.25em 0' }} />
+      </p>
+    </div>
+  );
+}
+
 async function ChuvaAgora() {
   const r = await chuvaAgora(0.2);
   const cabeca = (titulo: string, sub: string, selo: string) => (
@@ -130,13 +270,25 @@ async function ChuvaAgora() {
           <p>{sub}</p>
         </div>
       </div>
-      <span className="sibh-live">{selo}</span>
+      <div className="sibh-now-acoes">
+        <span className="sibh-live">{selo}</span>
+        <a className="sibh-btn-chuva" target="_blank" rel="noopener" href="https://apps.spaguas.sp.gov.br/sibh/chuva_agora/">
+          <span className="sibh-btn-chuva__icone">
+            <i className="bi bi-cloud-rain-heavy" />
+          </span>
+          <span className="sibh-btn-chuva__texto">
+            <strong>Acessar Chuva Agora</strong>
+            <small>Mapa e detalhes de cada posto</small>
+          </span>
+          <i className="bi bi-arrow-up-right sibh-btn-chuva__seta" />
+        </a>
+      </div>
     </div>
   );
   if (!r.ok) {
     return (
       <div className="sibh-now-panel">
-        {cabeca('Monitoramento pluviométrico SIBH', 'Última 1 hora', 'SIBH')}
+        {cabeca('Monitoramento hidrológico SIBH', 'Última 1 hora', 'SIBH')}
         <div className="sibh-error">
           <i className="bi bi-cloud-slash fs-3 d-block mb-2" />
           {r.mensagem}
@@ -147,7 +299,7 @@ async function ChuvaAgora() {
   const c = r.dados;
   return (
     <div className="sibh-now-panel">
-      {cabeca('Monitoramento pluviométrico em tempo real', 'Última 1 hora · SIBH / SP-Águas', r.desatualizado ? `Dados de ${dataHora(r.obtidoEm)}` : 'Dados telemétricos')}
+      {cabeca('Monitoramento hidrológico em tempo real', 'Última 1 hora · SIBH / SP-Águas', r.desatualizado ? `Dados de ${dataHora(r.obtidoEm)}` : 'Dados telemétricos')}
       <div className="sibh-now-body">
         <div className="sibh-metrics">
           {/* na cor da intensidade da maior chuva da hora (a mesma escala do TOP 5) */}
@@ -205,32 +357,10 @@ async function ChuvaAgora() {
               )}
             </ul>
           </div>
-          <div className="sibh-summary">
-            <div>
-              <div className="sibh-summary-icon">
-                <i className="bi bi-activity" />
-              </div>
-              <h4>
-                {c.postosComChuva > 0
-                  ? 'Há registro de chuva na rede hidrometeorológica do Sistema Integrado de Bacias Hidrográficas (SIBH).'
-                  : 'Sem chuva significativa na última hora na rede do SIBH.'}
-              </h4>
-              <p>
-                Este resumo é calculado com as leituras disponibilizadas pelo SIBH. Para mapa, localização e detalhes de cada posto,
-                consulte o Chuva Agora.
-              </p>
-            </div>
-            <a className="sibh-btn-chuva" target="_blank" rel="noopener" href="https://apps.spaguas.sp.gov.br/sibh/chuva_agora/">
-              <span className="sibh-btn-chuva__icone">
-                <i className="bi bi-cloud-rain-heavy" />
-              </span>
-              <span className="sibh-btn-chuva__texto">
-                <strong>Acessar Chuva Agora</strong>
-                <small>Mapa e detalhes de cada posto</small>
-              </span>
-              <i className="bi bi-arrow-up-right sibh-btn-chuva__seta" />
-            </a>
-          </div>
+          {/* níveis: consulta própria ao SIBH, com o seu esqueleto (não segura a chuva) */}
+          <Suspense fallback={<NiveisRiosEsqueleto />}>
+            <NiveisRios />
+          </Suspense>
         </div>
         <div className="sibh-updated">
           <i className="bi bi-clock me-1" />
@@ -379,7 +509,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<R
             <div className="section-head">
               <div>
                 <h2>Chuva Agora</h2>
-                <p>Leituras observadas na rede pluviométrica da SP-Águas na última hora.</p>
+                <p>Chuva e níveis de rios e piscinões observados na rede da SP-Águas na última hora.</p>
               </div>
             </div>
             <Suspense fallback={<div className="sibh-now-panel"><div className="sibh-now-body"><div className="sibh-metrics"><div className="sibh-skeleton" /><div className="sibh-skeleton" /><div className="sibh-skeleton" /></div></div></div>}>

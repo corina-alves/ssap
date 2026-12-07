@@ -20,8 +20,10 @@ export const TIPOS_PUBLICOS = {
   },
   integrado: {
     titulo: 'Boletim Integrado',
-    descricao: 'Leitura integrada das principais variáveis e indicadores utilizados no monitoramento dos recursos hídricos.',
-    tipos: ['integrado'],
+    descricao:
+      'O Boletim Integrado é uma publicação conjunta da ARSESP e da SP-ÁGUAS, elaborado no âmbito do Comitê de Integração das Agências para a Segurança Hídrica, criado pela Portaria Conjunta nº 01/2025. Seu objetivo é divulgar informações atualizadas sobre a situação hidrológica e operação do abastecimento urbano na Região Metropolitana de São Paulo (RMSP).',
+    // Só o boletim da SP Águas com a ARSESP (Comitê de Integração das Agências para Segurança Hídrica).
+    tipos: ['integrado-arsesp'],
   },
   // No PHP estes dois links do menu não tinham página (404); aqui listam os tipos correspondentes.
   'alto-tiete-pinheiros': {

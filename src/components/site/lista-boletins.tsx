@@ -14,7 +14,9 @@ const ICONES: Record<string, { icone: string; rotulo: string }> = {
   diario: { icone: 'bi-calendar2-day', rotulo: 'Diário' },
   mensal: { icone: 'bi-cloud-rain-heavy', rotulo: 'Mensal' },
   spi: { icone: 'bi-bar-chart', rotulo: 'Índice SPI' },
-  integrado: { icone: 'bi-layers', rotulo: 'Integrado' },
+  // na lista geral (/boletins) o selo diz de qual parceria é; a página "Boletim Integrado" é só a da ARSESP
+  integrado: { icone: 'bi-layers', rotulo: 'Integrado CETESB' },
+  'integrado-arsesp': { icone: 'bi-layers', rotulo: 'Integrado ARSESP' },
 };
 const visual = (b: BoletimPublico) => ICONES[b.tipo_slug] ?? { icone: 'bi-file-earmark-pdf', rotulo: b.tipo_nome };
 const POR_PAGINA = [10, 20, 30];

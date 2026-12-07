@@ -200,9 +200,13 @@ async function montar(): Promise<SituacaoGeral> {
   return { gerado_em: Math.floor(Date.now() / 1000), postos: lista, falhas: [...new Set(falhas)] };
 }
 
-/** Situação de todos os postos. `renovar`: vai ao SIBH se a cópia tiver mais de 1 minuto. */
-export async function situacaoRios(renovar = false): Promise<SituacaoGeral> {
-  const l = await lembrar(SERVICO, 'situacao', renovar ? 60 : CACHE_SEGUNDOS, montar, { esperaFalhaSeg: 30 });
+/**
+ * Situação de todos os postos. `renovar`: vai ao SIBH se a cópia tiver mais de 1 minuto.
+ * `esperaMaxSeg`: na página inicial, quanto esperar o SIBH quando já há uma cópia guardada
+ * (passado esse tempo, mostra a cópia e a consulta segue em segundo plano).
+ */
+export async function situacaoRios(renovar = false, esperaMaxSeg?: number): Promise<SituacaoGeral> {
+  const l = await lembrar(SERVICO, 'situacao', renovar ? 60 : CACHE_SEGUNDOS, montar, { esperaFalhaSeg: 30, esperaMaxSeg });
   if (!l) return { gerado_em: Math.floor(Date.now() / 1000), postos: [], falhas: ['medições da última hora'] };
   return l.desatualizado ? { ...l.valor, falhas: [...new Set([...l.valor.falhas, 'medições da última hora'])] } : l.valor;
 }

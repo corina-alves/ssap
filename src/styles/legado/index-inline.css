@@ -72,10 +72,10 @@
 .sibh-now-head{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:20px 22px;border-bottom:1px solid #e2edf4;background:linear-gradient(90deg,rgba(0,91,168,.06),rgba(0,145,110,.05))}
 .sibh-now-title{display:flex;align-items:center;gap:12px}.sibh-now-icon{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:#e8f5ff;color:#0668b7;font-size:1.25rem}.sibh-now-title h3{margin:0;color:#07355f;font-size:1.08rem;font-weight:800}.sibh-now-title p{margin:2px 0 0;color:#6c7f91;font-size: var(--fonte-legenda)}.sibh-live{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;background:#eaf8f2;color:#087657;font-size:.72rem;font-weight:800;white-space:nowrap}.sibh-live::before{content:"";width:7px;height:7px;border-radius:50%;background:#0aa574;box-shadow:0 0 0 4px rgba(10,165,116,.12)}
 .sibh-now-body{padding:20px 22px}.sibh-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sibh-metric{padding:15px;border:1px solid #dfebf3;border-radius:16px;background:#fff}.sibh-metric small{display:block;color:#718396;font-size:.7rem;font-weight:700;margin-bottom:5px}.sibh-metric strong{display:block;color:#083b69;font-size:1.45rem;font-weight:800;line-height:1}.sibh-metric span{display:block;margin-top:6px;color:#7a8b9b;font-size:.66rem}.sibh-metric.is-rain strong{color:#056dbb}.sibh-metric.is-green strong{color:#09815f}
-.sibh-detail-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;margin-top:16px}.sibh-top{border:1px solid #e0ebf3;border-radius:18px;background:#fff;overflow:hidden}.sibh-top-head{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;background:#f7fafc;border-bottom:1px solid #e5edf3}.sibh-top-head strong{font-size:.78rem;color:#153b62}.sibh-top-list{margin:0;padding:0;list-style:none}.sibh-top-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 15px;border-bottom:1px solid #eef3f6}.sibh-top-list li:last-child{border-bottom:0}.sibh-station{min-width:0}.sibh-station strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#193a5b;font-size:.76rem}.sibh-station small{display:block;color:#8291a0;font-size:.64rem}.sibh-rain-value{font-size:.8rem;font-weight:800;color:#0669b5;white-space:nowrap}.sibh-summary{border:1px solid #d9eae4;border-radius:18px;padding:16px;background:linear-gradient(145deg,#f8fffc,#eef9f5);display:flex;flex-direction:column;justify-content:space-between}.sibh-summary-icon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:#dff5eb;color:#08795a}.sibh-summary h4{font-size:.96rem;margin:12px 0 6px;color:#143d34;font-weight:800}.sibh-summary p{margin:0;color:#627c74;font-size: var(--fonte-legenda);line-height:1.5}.sibh-summary .btn{margin-top:14px;align-self:flex-start}.sibh-updated{margin-top:12px;color:#80909f;font-size:.66rem}.sibh-error{padding:24px;text-align:center;color:#6b7c8c}.sibh-skeleton{height:96px;border-radius:16px;background:linear-gradient(90deg,#f2f5f7 25%,#e8eef2 37%,#f2f5f7 63%);background-size:400% 100%;animation:sibhShimmer 1.3s infinite}@keyframes sibhShimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.sibh-detail-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;margin-top:16px}.sibh-top{border:1px solid #e0ebf3;border-radius:18px;background:#fff;overflow:hidden}.sibh-top-head{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;background:#f7fafc;border-bottom:1px solid #e5edf3}.sibh-top-head strong{font-size:.78rem;color:#153b62}.sibh-top-list{margin:0;padding:0;list-style:none}.sibh-top-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 15px;border-bottom:1px solid #eef3f6}.sibh-top-list li:last-child{border-bottom:0}.sibh-station{min-width:0}.sibh-station strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#193a5b;font-size:.76rem}.sibh-station small{display:block;color:#8291a0;font-size:.64rem}.sibh-rain-value{font-size:.8rem;font-weight:800;color:#0669b5;white-space:nowrap}.sibh-updated{margin-top:12px;color:#80909f;font-size:.66rem}.sibh-error{padding:24px;text-align:center;color:#6b7c8c}.sibh-skeleton{height:96px;border-radius:16px;background:linear-gradient(90deg,#f2f5f7 25%,#e8eef2 37%,#f2f5f7 63%);background-size:400% 100%;animation:sibhShimmer 1.3s infinite}@keyframes sibhShimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
 @media(max-width:992px){.sibh-metrics{grid-template-columns:repeat(3,1fr)}.sibh-detail-grid{grid-template-columns:1fr}}@media(max-width:576px){.sibh-now-head{align-items:flex-start;flex-direction:column}.sibh-metrics{grid-template-columns:1fr 1fr}.sibh-metrics>:last-child{grid-column:1/-1}.sibh-now-body{padding:16px}.sibh-now-head{padding:16px}.sibh-metric strong{font-size:1.2rem}}
 
-/* ---- Monitoramento pluviométrico em tempo real: cores de destaque ---- */
+/* ---- Monitoramento hidrológico em tempo real: cores de destaque ---- */
 .sibh-metric{position:relative;overflow:hidden;padding-left:18px;border-left:5px solid var(--cor-m,#7a8b9b);background:linear-gradient(135deg,var(--fundo-m,#fff) 0%,#fff 70%)}
 .sibh-metric.is-rain{--cor-m:#0a6fc2;--fundo-m:#e3f1fd}
 .sibh-metric.is-green{--cor-m:#0b9a6d;--fundo-m:#e1f7ee}
@@ -97,9 +97,32 @@
 .sibh-int--muito-forte{--cor-i:#d32f2f}
 /* amarelo: número escuro no selo e na posição (branco não teria contraste) */
 .sibh-int--moderada .sibh-rank,.sibh-int--moderada .sibh-rain-value{color:#3d2f00}
-.sibh-summary-icon{background:linear-gradient(135deg,#0b9a6d,#12b356);color:#fff}
 
-/* Card do monitoramento pluviométrico: borda mais forte para destaque */
+/* Níveis dos rios agora (coluna da direita): contagem por situação e só os pontos mais graves.
+   Cores das situações iguais às da tela da Defesa Civil (acesso.css, .dc-selo / .dc-kpi). */
+.sibh-niveis{display:flex;flex-direction:column}
+.sibh-niveis__quando{font-size:.66rem;color:#64757f;white-space:nowrap}
+.sibh-niveis__contagem{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0;padding:10px 12px;list-style:none;border-bottom:1px solid #eef3f6}
+.sibh-niveis__contagem li{min-width:0;padding:6px 6px 5px;border-radius:10px;border-top:3px solid var(--cor-nv);background:var(--fundo-nv);text-align:center}
+.sibh-niveis__contagem strong{display:block;color:var(--texto-nv);font-size:1.15rem;font-weight:800;line-height:1.15}
+.sibh-niveis__contagem small{display:block;overflow:hidden;color:#4d5e6c;font-size:.6rem;font-weight:700;white-space:nowrap;text-overflow:ellipsis}
+.sibh-niveis__contagem .esq{margin:2px auto 3px;height:1.1rem}
+.sibh-niveis__contagem li.is-zero{border-top-color:#dfe7ee;background:#f7fafc}
+.sibh-niveis__contagem li.is-zero strong{color:#9aa8b5}
+.sibh-top-list li.sibh-nivel-item{grid-template-columns:auto minmax(0,1fr) auto}
+.sibh-nivel-marca{width:10px;height:10px;border-radius:50%;background:var(--cor-nv);box-shadow:0 0 0 3px var(--fundo-nv)}
+.sibh-nivel-valor{padding:3px 10px;border-radius:999px;background:var(--cor-nv);color:var(--sobre-nv,#fff);font-size:.78rem;font-weight:800;white-space:nowrap}
+.sibh-niveis__rodape{margin:auto 0 0;padding:9px 15px;border-top:1px solid #eef3f6;background:#f7fafc;color:#6b7c8c;font-size:.64rem}
+.sibh-niveis__rodape strong{color:#153b62}
+.sibh-nv--extravasamento{--cor-nv:#d0021b;--fundo-nv:#fde3e5;--texto-nv:#b00218}
+.sibh-nv--emergencia{--cor-nv:#b0009e;--fundo-nv:#fbe3f8;--texto-nv:#9a008a}
+.sibh-nv--alerta{--cor-nv:#ff9f1a;--fundo-nv:#fff0dc;--texto-nv:#a35600;--sobre-nv:#1d1d1d}
+.sibh-nv--atencao{--cor-nv:#ffd000;--fundo-nv:#fff8d6;--texto-nv:#7a6200;--sobre-nv:#1d1d1d}
+@media(max-width:576px){.sibh-niveis__contagem{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 992 a 1199 px: coluna estreita; as caixas dividem o espaço pelo tamanho do rótulo ("Extravasamento" cabe inteiro) */
+@media(min-width:992px) and (max-width:1199.98px){.sibh-niveis__contagem{grid-template-columns:repeat(4,auto);gap:4px}.sibh-niveis__contagem li{padding-left:4px;padding-right:4px}}
+
+/* Card do monitoramento hidrológico: borda mais forte para destaque */
 .sibh-now-panel{border:2px solid #0a6fc2;box-shadow:0 0 0 4px rgba(10,111,194,.10),0 16px 38px rgba(10,70,110,.12)}
 .sibh-now-head{border-bottom:1px solid rgba(10,111,194,.25)}
 
@@ -113,13 +136,19 @@
 .sibh-metric.is-rain.sibh-int--moderada strong,.sibh-metric.is-rain.sibh-int--moderada span b{color:#9a7b00}
 .sibh-metric.is-rain[class*="sibh-int--"] .sibh-metric__icone{opacity:.35}
 
-/* Botão "Acessar Chuva Agora" (azul, com ícone e seta) */
-.public-page .sibh-summary a.sibh-btn-chuva{display:flex;align-items:center;gap:12px;margin-top:16px;padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,#0a6fc2 0%,#0b4f93 100%);color:#fff;text-decoration:none;box-shadow:0 8px 20px rgba(10,111,194,.28);transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
-.public-page .sibh-summary a.sibh-btn-chuva:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(10,111,194,.36);filter:brightness(1.06);color:#fff}
-.public-page .sibh-summary a.sibh-btn-chuva:focus-visible{outline:3px solid #9fd0ff;outline-offset:2px}
-.sibh-btn-chuva__icone{flex:0 0 auto;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.18);color:#fff;font-size:1.1rem}
+/* Botão "Acessar Chuva Agora" no cabeçalho do painel, ao lado do selo: grande, ícone branco
+   em destaque e um anel que pulsa devagar (parado para quem pede menos movimento) */
+.sibh-now-acoes{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 14px}
+.public-page a.sibh-btn-chuva{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px 9px 9px;border:2px solid rgba(255,255,255,.6);border-radius:16px;background:linear-gradient(135deg,#1286e8 0%,#0a5fb4 55%,#083f7e 100%);color:#fff;text-decoration:none;box-shadow:0 10px 26px rgba(10,95,180,.42);transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
+.public-page a.sibh-btn-chuva::after{content:"";position:absolute;inset:-2px;border-radius:inherit;animation:sibhPulso 2.4s ease-out infinite;pointer-events:none}
+@keyframes sibhPulso{0%{box-shadow:0 0 0 0 rgba(18,134,232,.55)}70%,100%{box-shadow:0 0 0 12px rgba(18,134,232,0)}}
+.public-page a.sibh-btn-chuva:hover{transform:translateY(-2px);box-shadow:0 14px 32px rgba(10,95,180,.5);filter:brightness(1.08);color:#fff}
+.public-page a.sibh-btn-chuva:focus-visible{outline:3px solid #ffd54a;outline-offset:3px}
+.sibh-btn-chuva__icone{flex:0 0 auto;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#fff;color:#0a6fc2;font-size:1.3rem;box-shadow:0 2px 6px rgba(0,0,0,.15)}
 .sibh-btn-chuva__texto{display:flex;flex-direction:column;line-height:1.2;min-width:0}
-.sibh-btn-chuva__texto strong{font-size:.86rem;font-weight:800;color:#fff}
-.sibh-btn-chuva__texto small{font-size:.68rem;color:rgba(255,255,255,.82)}
-.sibh-btn-chuva__seta{margin-left:auto;color:#fff;font-size:1rem;transition:transform .15s ease}
-.public-page .sibh-summary a.sibh-btn-chuva:hover .sibh-btn-chuva__seta{transform:translate(2px,-2px)}
+.sibh-btn-chuva__texto strong{font-size:1rem;font-weight:800;color:#fff;letter-spacing:.01em}
+.sibh-btn-chuva__texto small{font-size:.7rem;color:rgba(255,255,255,.88)}
+.sibh-btn-chuva__seta{display:grid;place-items:center;width:28px;height:28px;margin-left:auto;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;font-size:.9rem;transition:transform .15s ease}
+.public-page a.sibh-btn-chuva:hover .sibh-btn-chuva__seta{transform:translate(2px,-2px)}
+@media(prefers-reduced-motion:reduce){.public-page a.sibh-btn-chuva::after{animation:none}}
+@media(max-width:576px){.sibh-now-acoes{justify-content:flex-start;width:100%}.public-page a.sibh-btn-chuva{flex:1 1 100%}}
