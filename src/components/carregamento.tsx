@@ -47,10 +47,14 @@ export function EsqueletoTabela({ colunas, linhas = 6, className = 'table' }: { 
   );
 }
 
-/** Aviso genérico de página carregando, para rotas sem esqueleto próprio no loading.tsx. */
+/**
+ * Aviso genérico de página carregando, para rotas sem esqueleto próprio no loading.tsx.
+ * Ocupa a altura da tela: sem isso o rodapé subia para o meio da tela enquanto a página
+ * carregava e dava um salto para baixo quando o conteúdo chegava.
+ */
 export function CarregandoPagina() {
   return (
-    <div className="d-flex align-items-center justify-content-center gap-2 text-secondary py-5" role="status" aria-live="polite">
+    <div className="d-flex align-items-center justify-content-center gap-2 text-secondary py-5 min-vh-100" role="status" aria-live="polite">
       <span className="spinner-border spinner-border-sm" aria-hidden />
       <span>Carregando…</span>
     </div>
