@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { exigirApi } from '@/lib/acesso/api';
 import { graficosPosto } from '@/lib/hidrologia/cantareira-operacao';
-import { dataValida, PERMISSAO_PAINEL, SALA_PAINEL } from '@/lib/hidrologia/painel-interativo';
+import { dataValida } from '@/lib/hidrologia/painel-interativo';
 import { hojeSp } from '@/lib/integracoes/comum';
 
 export const maxDuration = 120;
@@ -12,8 +11,6 @@ export const maxDuration = 120;
  * até a data e a chuva por radar da bacia dele.
  */
 export async function GET(req: NextRequest) {
-  const acesso = await exigirApi(SALA_PAINEL, PERMISSAO_PAINEL);
-  if (acesso instanceof NextResponse) return acesso;
   const p = req.nextUrl.searchParams;
   const pedida = p.get('data');
   const data = dataValida(pedida) && pedida <= hojeSp() ? pedida : hojeSp();

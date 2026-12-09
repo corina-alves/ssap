@@ -18,10 +18,12 @@ import { CamposDaUrl } from './campos-url';
 /**
  * Moldura das páginas do painel interativo: topo (data de referência, relógio,
  * usuário) e as abas que levam a cada página. A data escolhida (?data=) passa
- * de uma página para outra pelos links das abas.
+ * de uma página para outra pelos links das abas. O mesmo painel tem dois
+ * endereços: o da área restrita (com login) e o público do site (sem login).
  */
 
-const BASE = '/acesso/painel_interativo';
+export const BASE_ACESSO = '/acesso/painel_interativo';
+export const BASE_PUBLICO = '/painel-seguranca-hidrica';
 
 const PAGINAS = [
   { chave: 'geral', caminho: '', rotulo: 'Visão geral', icone: 'bi-grid-1x2-fill' },
@@ -54,37 +56,49 @@ export async function abrirPainelParaiba(searchParams: Busca) {
   return { usuario: a.usuario, busca, data: dataDaUrl(busca.data), hoje: hojeSp(), acesso };
 }
 
+/** Página pública do painel (site): sem login, só a data de referência. */
+export async function abrirPainelPublico(searchParams: Busca) {
+  const busca = await searchParams;
+  return { busca, data: dataDaUrl(busca.data), hoje: hojeSp() };
+}
+
 /** Endereço de uma página do painel, mantendo a data (quando não é hoje). */
-export function endereco(caminho: string, data: string, hoje: string, extra: Record<string, string> = {}) {
+export function endereco(caminho: string, data: string, hoje: string, extra: Record<string, string> = {}, base = BASE_ACESSO) {
   const q = new URLSearchParams(extra);
   if (data !== hoje) q.set('data', data);
   const s = q.toString();
-  return `${BASE}${caminho}${s ? `?${s}` : ''}`;
+  return `${base}${caminho}${s ? `?${s}` : ''}`;
 }
 
 /** Cards do topo → página de análise de cada sistema (id do sistema → endereço). */
-export function linksSistemas(data: string, hoje: string): Record<number, string> {
+export function linksSistemas(data: string, hoje: string, base = BASE_ACESSO): Record<number, string> {
   return Object.fromEntries(
     Object.entries(SISTEMAS).flatMap(([id, nome]) => {
       const l = LOCAIS.find((x) => x.nome === nome);
-      return l ? [[Number(id), endereco('/sistemas', data, hoje, l.chave === 'sim' ? {} : { sistema: l.chave })]] : [];
+      return l ? [[Number(id), endereco('/sistemas', data, hoje, l.chave === 'sim' ? {} : { sistema: l.chave }, base)]] : [];
     }),
   );
 }
 
+export type PaginaPainel = (typeof PAGINAS)[number]['chave'];
+
 export function MolduraPainel({
   pagina,
   usuario,
+  base = BASE_ACESSO,
   data,
   hoje,
   manter = [],
   somente,
   children,
 }: {
-  pagina: (typeof PAGINAS)[number]['chave'];
+  pagina: PaginaPainel;
   /** só esta página nas abas (quem vê só a página Paraíba do Sul) */
-  somente?: (typeof PAGINAS)[number]['chave'];
-  usuario: { nome: string; email: string };
+  somente?: PaginaPainel;
+  /** sem usuário: página pública do site (link de volta ao site no lugar do "Sair") */
+  usuario?: { nome: string; email: string };
+  /** endereço das abas: BASE_ACESSO (área restrita) ou BASE_PUBLICO (site) */
+  base?: string;
   data: string;
   hoje: string;
   /** parâmetros da URL que a troca de data deve manter (ex.: sistema escolhido) */
@@ -97,8 +111,15 @@ export function MolduraPainel({
 
       <header className="pnl-top">
         <div className="pnl-brand">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/legado/logo/spaguas_white.png" alt="SP Águas" />
+          {usuario ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/legado/logo/spaguas_white.png" alt="SP Águas" />
+          ) : (
+            <Link href="/" title="Voltar ao site da Sala de Situação">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/legado/logo/spaguas_white.png" alt="SP Águas" />
+            </Link>
+          )}
           <div>
             <h1>Painel de Segurança Hídrica</h1>
             <span>
@@ -136,14 +157,22 @@ export function MolduraPainel({
           <div className="pnl-atualiza">
             <i className="bi bi-arrow-repeat" /> atualiza a cada hora · {dataHora(new Date())}
           </div>
-          <form action={sair} className="pi-usuario">
-            <span title={usuario.email}>
-              <i className="bi bi-person-circle" /> {usuario.nome}
-            </span>
-            <button type="submit">
-              <i className="bi bi-box-arrow-right" /> Sair
-            </button>
-          </form>
+          {usuario ? (
+            <form action={sair} className="pi-usuario">
+              <span title={usuario.email}>
+                <i className="bi bi-person-circle" /> {usuario.nome}
+              </span>
+              <button type="submit">
+                <i className="bi bi-box-arrow-right" /> Sair
+              </button>
+            </form>
+          ) : (
+            <div className="pi-usuario">
+              <Link href="/" className="pi-site">
+                <i className="bi bi-house-door" /> Site da Sala de Situação
+              </Link>
+            </div>
+          )}
         </div>
       </header>
 
@@ -151,7 +180,7 @@ export function MolduraPainel({
         {PAGINAS.filter((p) => !somente || p.chave === somente).map((p) => (
           <Link
             key={p.chave}
-            href={endereco(p.caminho, data, hoje)}
+            href={endereco(p.caminho, data, hoje, {}, base)}
             className={`pi-aba${p.chave === pagina ? ' is-ativo' : ''}`}
             aria-current={p.chave === pagina ? 'page' : undefined}
           >

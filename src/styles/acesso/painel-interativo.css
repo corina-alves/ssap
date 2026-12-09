@@ -9,8 +9,8 @@
 .pi-marca h1 { margin: 0; font-size: clamp(1.05rem, 1.5vw, 1.5rem); font-weight: 900; color: #fff; }
 .pi-marca span { color: #9fb5cb; font-size: .82rem; }
 .pi-usuario { display: flex; align-items: center; gap: 10px; color: #9fb5cb; font-size: .85rem; margin: 0; }
-.pi-usuario button { background: transparent; color: #eaf2fa; border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px; padding: 4px 10px; font: inherit; }
-.pi-usuario button:hover { background: rgba(255, 255, 255, .08); }
+.pi-usuario button, .pi-usuario .pi-site { background: transparent; color: #eaf2fa; border: 1px solid rgba(255, 255, 255, .25); border-radius: 8px; padding: 4px 10px; font: inherit; text-decoration: none; }
+.pi-usuario button:hover, .pi-usuario .pi-site:hover { background: rgba(255, 255, 255, .08); color: #fff; }
 .pi-conteudo { padding: clamp(8px, 1vw, 16px); }
 .pi-conteudo > .pi { border-radius: 0; padding: 0; background: transparent; }
 .pi {
@@ -207,13 +207,27 @@
 }
 .un-tela-cheia:hover { background: rgba(255, 255, 255, .09); }
 .un-tela-cheia.is-ativo { background: #1e88ff; border-color: #1e88ff; color: #fff; }
-/* fundo fixo, o do Paraíba do Sul: no painel (.pi-pnl) --pi-fundo é transparente e a tela cheia ficava com o preto do navegador */
-.un.is-tela-cheia { background: #0b1f3a; color: #eaf2fa; padding: 14px 18px; overflow: auto; }
-.un.is-tela-cheia .un-corpo { grid-template-columns: minmax(0, 1fr) 270px; }
-/* o mapa e o esquema crescem até a altura da tela (menos a linha de botões e a legenda) */
-.un.is-tela-cheia .un-mapa { aspect-ratio: auto !important; height: calc(100vh - 150px); max-height: none; }
-.un.is-tela-cheia .un-svg { max-width: none; max-height: calc(100vh - 150px); }
-.un.is-tela-cheia .un-zoom-area { max-height: calc(100vh - 190px); }
+/* Na tela cheia, só o mapa (ou o esquema), na tela inteira: sem os cartões ao lado (volumes, vazão descarregada),
+   a legenda, as notas, o mapa de fundo e os avisos. Os botões de modo e o de sair flutuam sobre o mapa, no alto
+   à esquerda (ao lado do zoom do Leaflet; os gráficos do posto clicado abrem no alto à direita).
+   Fundo fixo, o do Paraíba do Sul: no painel (.pi-pnl) --pi-fundo é transparente e ficava o preto do navegador. */
+.un.is-tela-cheia { position: relative; gap: 0; padding: 0; overflow: hidden; background: #0b1f3a; color: #eaf2fa; }
+.un.is-tela-cheia :is(.un-bases, .un-status, .un-lateral, .un-legenda, .un-notas) { display: none; }
+.un.is-tela-cheia .un-topo {
+  position: absolute; top: 10px; left: 54px; z-index: 1200; max-width: calc(100% - 64px);
+  padding: 6px; border-radius: 12px; background: rgba(11, 31, 58, .85); box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+}
+.un.is-tela-cheia .un-corpo { display: block; }
+.un.is-tela-cheia .un-desenho { height: 100vh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; }
+.un.is-tela-cheia .un-desenho > * { flex: 1; min-width: 0; }
+.un.is-tela-cheia .un-mapa { aspect-ratio: auto !important; height: 100vh; min-height: 0; max-height: none; border-radius: 0; }
+.un.is-tela-cheia .un-svg { max-width: none; max-height: 100vh; }
+.un.is-tela-cheia .un-zoom-area { max-height: calc(100vh - 40px); }
+/* sem mapa de fundo (esquema): sem o zoom do Leaflet, a barra vai ao canto e o esquema começa abaixo dela */
+.un.is-tela-cheia:not(:has(.com-mapa)) .un-topo { left: 10px; max-width: calc(100% - 20px); }
+.un.is-tela-cheia .un-desenho:not(.com-mapa) { padding-top: 64px; }
+.un.is-tela-cheia .un-desenho:not(.com-mapa) .un-svg { max-height: calc(100vh - 64px); }
+.un.is-tela-cheia .un-desenho:not(.com-mapa) .un-zoom-area { max-height: calc(100vh - 104px); }
 /* menor que a largura toda do cartão: o diagrama inteiro cabe na tela (centralizado no fundo) */
 .un-svg { display: block; width: 100%; max-width: 1120px; max-height: 70vh; height: auto; margin: 0 auto; font-family: inherit; }
 /* .un-linhas: o brilho é uma polyline larga e translúcida sob cada trecho (sem filter, que pesaria com a animação) */

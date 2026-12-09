@@ -33,8 +33,8 @@ const GRUPOS: Grupo[] = [
       { href: '/previsao', rotulo: 'Previsão para os Municípios', icone: 'bi-cloud-sun' },
       { href: '/previsao-reservatorios', rotulo: 'Previsão para os Sistemas Produtores', icone: 'bi-cloud-rain-heavy' },
       'divisor',
-      // painel de parede: tela própria, sem o menu do site
-      { href: '/painel', rotulo: 'Painel de Situação Hídrica', icone: 'bi-speedometer2', novaAba: true },
+      // painel interativo: tela própria, sem o menu do site (o Painel de Situação Hídrica, de parede, ficou no rodapé)
+      { href: '/painel-seguranca-hidrica', rotulo: 'Painel de Segurança Hídrica', icone: 'bi-speedometer2', novaAba: true },
     ],
   },
   {

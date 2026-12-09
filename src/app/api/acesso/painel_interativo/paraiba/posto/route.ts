@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { DIAGRAMA_PARAIBA } from '@/conteudo/diagrama-paraiba';
 import { ehPostoAna, ehPostoSibh } from '@/conteudo/diagramas-unifilares';
-import { exigirApiEmAlguma } from '@/lib/acesso/api';
 import { graficosPosto } from '@/lib/hidrologia/cantareira-operacao';
-import { graficosPluviometro, graficosReservatorio, SALA_VALE_PARAIBA } from '@/lib/hidrologia/paraiba-do-sul';
-import { dataValida, PERMISSAO_PAINEL, SALA_PAINEL } from '@/lib/hidrologia/painel-interativo';
+import { graficosPluviometro, graficosReservatorio } from '@/lib/hidrologia/paraiba-do-sul';
+import { dataValida } from '@/lib/hidrologia/painel-interativo';
 import { FONTE as FONTE_ANA, trintaDias } from '@/lib/integracoes/ana-telemetria';
 import { hojeSp } from '@/lib/integracoes/comum';
 
@@ -20,8 +19,6 @@ export const maxDuration = 120;
  * vazões de cada dia) e ?pluvio=<station_prefix_id> (pluviômetro do SIBH: chuva de cada dia).
  */
 export async function GET(req: NextRequest) {
-  const acesso = await exigirApiEmAlguma([SALA_PAINEL, SALA_VALE_PARAIBA], PERMISSAO_PAINEL);
-  if (acesso instanceof NextResponse) return acesso;
   const p = req.nextUrl.searchParams;
   const pedida = p.get('data');
   const data = dataValida(pedida) && pedida <= hojeSp() ? pedida : hojeSp();

@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { exigirApi } from '@/lib/acesso/api';
-import { chuvaMediaSistemas, dataValida, localPermitido, PERMISSAO_PAINEL, pontosDiarios, SALA_PAINEL, VAR } from '@/lib/hidrologia/painel-interativo';
+import { chuvaMediaSistemas, dataValida, localPermitido, pontosDiarios, VAR } from '@/lib/hidrologia/painel-interativo';
 import { somarDias } from '@/lib/integracoes/comum';
 
 export const maxDuration = 120;
@@ -18,8 +17,6 @@ const erro = (mensagem: string) => NextResponse.json({ erro: mensagem }, { statu
  * (média diária dos sistemas produtores).
  */
 export async function GET(req: NextRequest) {
-  const acesso = await exigirApi(SALA_PAINEL, PERMISSAO_PAINEL);
-  if (acesso instanceof NextResponse) return acesso;
   const p = req.nextUrl.searchParams;
   const de = p.get('de');
   const ate = p.get('ate');

@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { IDS_RADAR, POSTOS_SIBH } from '@/conteudo/diagramas-unifilares';
-import { exigirApi } from '@/lib/acesso/api';
 import { leiturasPostos } from '@/lib/hidrologia/cantareira-operacao';
-import { chuvaRadarDia, dataValida, localPermitido, PERMISSAO_PAINEL, SALA_PAINEL, valoresDiagrama, VAR } from '@/lib/hidrologia/painel-interativo';
+import { chuvaRadarDia, dataValida, localPermitido, valoresDiagrama, VAR } from '@/lib/hidrologia/painel-interativo';
 import { hojeSp } from '@/lib/integracoes/comum';
 
 export const maxDuration = 120;
@@ -19,8 +18,6 @@ const ids = (texto: string | null, permitido: (id: number) => boolean) => [...ne
  * os dos diagramas.
  */
 export async function GET(req: NextRequest) {
-  const acesso = await exigirApi(SALA_PAINEL, PERMISSAO_PAINEL);
-  if (acesso instanceof NextResponse) return acesso;
   const busca = req.nextUrl.searchParams;
   const pedida = busca.get('data');
   const data = dataValida(pedida) && pedida <= hojeSp() ? pedida : hojeSp();

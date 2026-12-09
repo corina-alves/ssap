@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { exigirApi } from '@/lib/acesso/api';
 import { chuvaCantareira, operacaoCantareira, postosControle } from '@/lib/hidrologia/cantareira-operacao';
-import { dataValida, PERMISSAO_PAINEL, SALA_PAINEL } from '@/lib/hidrologia/painel-interativo';
+import { dataValida } from '@/lib/hidrologia/painel-interativo';
 import { hojeSp } from '@/lib/integracoes/comum';
 
 export const maxDuration = 120;
@@ -17,8 +16,6 @@ export const maxDuration = 120;
 const PARTES = { operacao: operacaoCantareira, chuva: chuvaCantareira, controle: postosControle } as const;
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ parte: string }> }) {
-  const acesso = await exigirApi(SALA_PAINEL, PERMISSAO_PAINEL);
-  if (acesso instanceof NextResponse) return acesso;
   const { parte } = await params;
   const montar = PARTES[parte as keyof typeof PARTES];
   if (!montar) return NextResponse.json({ erro: 'Parte desconhecida.' }, { status: 404 });

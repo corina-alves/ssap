@@ -88,6 +88,10 @@ export function Rodape() {
                 <Image src="/legado/logo/spaguas_white.png" alt="SP Águas" width={69} height={46} />
                 <strong>Sala de Situação São Paulo</strong>
                 <span>Alfredo Pisani — SP Águas, Agência de Águas do Estado de São Paulo</span>
+                {/* entrada da área restrita (sem sessão, /acesso leva ao login); sem prefetch: é página com login */}
+                <Link href="/acesso" prefetch={false} className="sssp-footer__admin">
+                  <i className="bi bi-person-lock" /> Área administrativa
+                </Link>
               </div>
               <div>
                 <h4>Institucional</h4>
@@ -124,6 +128,13 @@ export function Rodape() {
                   <li>
                     <i className="bi bi-journal-text" />
                     <Link href="/boletins">Boletins</Link>
+                  </li>
+                  <li>
+                    <i className="bi bi-speedometer2" />
+                    {/* painel de parede: tela própria, sem o menu do site */}
+                    <Link href="/painel" target="_blank" rel="noopener">
+                      Painel de Situação Hídrica
+                    </Link>
                   </li>
                   <li>
                     <i className="bi bi-award" />

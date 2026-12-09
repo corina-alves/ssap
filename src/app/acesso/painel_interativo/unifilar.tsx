@@ -470,9 +470,10 @@ function ZoomPan({ children }: { children: ReactNode }) {
 
 /** Diagrama com os valores do SSD na data, os botões de modo, as barras de volume e a legenda. */
 /**
- * Tela cheia do diagrama (API Fullscreen do navegador), para apresentação: o
- * bloco todo (botões, mapa ou esquema, volumes e legenda) ocupa a tela; Esc ou o
- * mesmo botão volta ao normal. `pode`: o navegador permite (depois de montar).
+ * Tela cheia do diagrama (API Fullscreen do navegador), para apresentação: só o
+ * mapa (ou o esquema) ocupa a tela, sem os cartões ao lado e a legenda; os
+ * botões de modo e o de sair flutuam sobre ele (painel-interativo.css, .un.is-tela-cheia).
+ * Esc ou o mesmo botão volta ao normal. `pode`: o navegador permite (depois de montar).
  */
 function useTelaCheia() {
   const ref = useRef<HTMLDivElement>(null);
