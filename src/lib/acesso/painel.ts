@@ -113,7 +113,7 @@ export async function montarMenu(a: Acl): Promise<Menu> {
   if (a.podeEmAlguma('visualizar_dashboard')) {
     // Situação dos rios por UGRHI (dados estaduais do SIBH): para quem vê alguma sala.
     monitoramento.push({
-      ...item('Defesa Civil', '/acesso/defesa_civil', 'bi-shield-exclamation'),
+      ...item('Defesa Civil/Eventos Críticos', '/acesso/defesa_civil', 'bi-shield-exclamation'),
       filhos: [item('Painel de alerta', '/acesso/defesa_civil', 'bi-exclamation-triangle'), item('Gráficos de postos', '/acesso/defesa_civil/graficos', 'bi-graph-up')],
     });
     // Resumo dos Sumários Executivos de Cheias (Tietê-Pinheiros e Ribeira), para o acompanhamento.

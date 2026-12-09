@@ -11,7 +11,7 @@ import { AnaliseEditavel } from './analise';
 import { GraficoPosto } from './grafico-posto';
 import { Seletor } from './seletor';
 
-export const metadata: Metadata = { title: 'Gráficos de postos — Defesa Civil' };
+export const metadata: Metadata = { title: 'Gráficos de postos — Defesa Civil/Eventos Críticos' };
 
 const varios = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 const um = (v: string | string[] | undefined) => varios(v)[0] ?? '';
@@ -171,7 +171,7 @@ export default async function GraficosPostos({ searchParams }: { searchParams: P
         subtitulo="Nível e vazão de qualquer posto fluviométrico do SIBH no período escolhido, com a última leitura comparada à média de um dia e a análise para o acompanhamento."
         trilha={[
           ['Início', '/acesso'],
-          ['Defesa Civil', '/acesso/defesa_civil'],
+          ['Defesa Civil/Eventos Críticos', '/acesso/defesa_civil'],
           ['Gráficos de postos', null],
         ]}
       />

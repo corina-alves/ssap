@@ -49,7 +49,7 @@ import { MensagemZap } from './mensagem-zap';
 import { Recolhivel } from './recolhivel';
 import { MapaRegionais, type PostoMapa, type RegionalMapa } from './mapa-regionais';
 
-export const metadata: Metadata = { title: 'Defesa Civil' };
+export const metadata: Metadata = { title: 'Defesa Civil/Eventos Críticos' };
 
 const ORDEM = Object.keys(SITUACOES) as Situacao[];
 const GRAVES = ['atencao', 'alerta', 'emergencia', 'extravasamento'] as const;
@@ -355,7 +355,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
         subtitulo={`Postos fluviométricos do SIBH com cotas de alerta, por regional da Defesa Civil e por UGRHI. Dados de ${hora(situacao.gerado_em)} (atualiza a cada 3 min).`}
         trilha={[
           ['Início', '/acesso'],
-          ['Defesa Civil', null],
+          ['Defesa Civil/Eventos Críticos', null],
         ]}
         acoes={
           <a className="btn btn-outline-primary" href={`/acesso/defesa_civil?${parametros}`}>
