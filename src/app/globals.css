@@ -1128,6 +1128,13 @@ td.seq-3, td.seq-4, td.seq-5, td.seq-6 { color: var(--seq-tinta-escura); }
   background-size: 400% 100%;
 }
 
+/*
+ * Linha das unidades no cabeçalho das tabelas (ex.: "mm" embaixo de "Chuva do mês"):
+ * a unidade sai das células, que ficam só com o número.
+ */
+thead tr.linha-unidades th { font-size: .8em; font-weight: 600; padding-top: 0; }
+thead tr:has(+ tr.linha-unidades) th:not([rowspan]) { border-bottom: 0; padding-bottom: 2px; }
+
 /* Páginas de aviso: não encontrado e erro (app/not-found.tsx, error.tsx, global-error.tsx). */
 .pagina-aviso { min-height: 60vh; display: grid; place-items: center; padding: 48px 16px; background: var(--fundo, #f4f7fb); }
 .pagina-aviso__caixa { max-width: 520px; text-align: center; background: var(--superficie, #fff); border: 1px solid var(--borda, #e2eaf2); border-radius: 14px; padding: 32px 28px; box-shadow: 0 2px 12px rgba(18, 38, 58, .06); }

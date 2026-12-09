@@ -176,9 +176,15 @@ export function Secoes({ d, ano }: { d: PainelReservatorios | null; ano: number 
             <table className="table table-striped rsv-tabela">
               <thead>
                 <tr>
-                  {COLUNAS(ano).map((c) => (
-                    <th key={c}>{c}</th>
+                  {COLUNAS(ano).map(([c, u]) => (
+                    <th key={c} rowSpan={u ? undefined : 2}>
+                      {c}
+                    </th>
                   ))}
+                </tr>
+                {/* unidades embaixo do nome da coluna: nas células, só o número */}
+                <tr className="linha-unidades">
+                  {COLUNAS(ano).map(([c, u]) => (u ? <th key={c}>{u}</th> : null))}
                 </tr>
               </thead>
               <tbody>
@@ -188,20 +194,25 @@ export function Secoes({ d, ano }: { d: PainelReservatorios | null; ano: number 
                       {s.nome}
                       {s.fonte === 'ana' && <small className="d-block text-secondary">Dado: ANA</small>}
                     </td>
-                    <td>{num(s.volume)}</td>
-                    <td>{num(s.volumeAnoAnterior)}</td>
-                    <td className={s.difAno === null ? '' : s.difAno >= 0 ? 'rsv-pos' : 'rsv-neg'}>{num(s.difAno)}</td>
-                    <td className={s.difDia === null ? '' : s.difDia >= 0 ? 'rsv-pos' : 'rsv-neg'}>{num(s.difDia)}</td>
-                    <td>{num(s.chuvaDia, 1, ' mm')}</td>
-                    <td>{num(s.chuvaMes, 1, ' mm')}</td>
-                    <td>{num(s.chuvaMediaHistorica, 1, ' mm')}</td>
+                    <td>{num(s.volume, 2, '')}</td>
+                    <td>{num(s.volumeAnoAnterior, 2, '')}</td>
+                    <td className={s.difAno === null ? '' : s.difAno >= 0 ? 'rsv-pos' : 'rsv-neg'}>{num(s.difAno, 2, '')}</td>
+                    <td className={s.difDia === null ? '' : s.difDia >= 0 ? 'rsv-pos' : 'rsv-neg'}>{num(s.difDia, 2, '')}</td>
+                    <td>{num(s.chuvaDia, 1, '')}</td>
+                    <td>{num(s.chuvaMes, 1, '')}</td>
+                    <td>{num(s.chuvaMediaHistorica, 1, '')}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         ) : (
-          <EsqueletoTabela colunas={COLUNAS(ano)} linhas={Object.keys(SISTEMAS).length} className="table table-striped rsv-tabela" />
+          <EsqueletoTabela
+            colunas={COLUNAS(ano).map(([c]) => c)}
+            unidades={COLUNAS(ano).map(([, u]) => u)}
+            linhas={Object.keys(SISTEMAS).length}
+            className="table table-striped rsv-tabela"
+          />
         )}
       </Secao>
 
@@ -210,4 +221,14 @@ export function Secoes({ d, ano }: { d: PainelReservatorios | null; ano: number 
   );
 }
 
-const COLUNAS = (ano: number) => ['Sistema', 'Volume atual', `Volume ${ano}`, 'Dif. ano', 'Dif. dia', 'Chuva dia', 'Chuva mês', 'Média histórica'];
+/** Colunas da tabela e a unidade de cada uma (vai na linha de baixo do cabeçalho). Diferenças de volume em pontos percentuais. */
+const COLUNAS = (ano: number): [string, string][] => [
+  ['Sistema', ''],
+  ['Volume atual', '%'],
+  [`Volume ${ano}`, '%'],
+  ['Dif. ano', 'p.p.'],
+  ['Dif. dia', 'p.p.'],
+  ['Chuva dia', 'mm'],
+  ['Chuva mês', 'mm'],
+  ['Média histórica', 'mm'],
+];

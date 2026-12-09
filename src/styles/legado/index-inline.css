@@ -112,6 +112,7 @@
 .sibh-top-list li.sibh-nivel-item{grid-template-columns:auto minmax(0,1fr) auto}
 .sibh-nivel-marca{width:10px;height:10px;border-radius:50%;background:var(--cor-nv);box-shadow:0 0 0 3px var(--fundo-nv)}
 .sibh-nivel-valor{padding:3px 10px;border-radius:999px;background:var(--cor-nv);color:var(--sobre-nv,#fff);font-size:.78rem;font-weight:800;white-space:nowrap}
+.sibh-colunas{display:flex;justify-content:space-between;gap:10px;padding:6px 15px;border-bottom:1px solid #eef3f6;background:#fbfdfe;color:#6b7c8c;font-size:.62rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
 .sibh-niveis__rodape{margin:auto 0 0;padding:9px 15px;border-top:1px solid #eef3f6;background:#f7fafc;color:#6b7c8c;font-size:.64rem}
 .sibh-niveis__rodape strong{color:#153b62}
 .sibh-nv--extravasamento{--cor-nv:#d0021b;--fundo-nv:#fde3e5;--texto-nv:#b00218}

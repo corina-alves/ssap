@@ -160,19 +160,5 @@ const SUMARIO_ORIGEM = { tiete_pinheiros: 'C:/xampp_/htdocs/SSSP_limpo/sumario_e
   }
 }
 
-// Sumário Executivo — Situação Hídrica (acesso/sumario/sumario_novo_c_descargas.php):
-// a página (HTML, estilo e script) vai como está; os dados (?ajax=1) são montados
-// em src/lib/boletins-sala/sumario-hidrico.ts. "__HOJE__" é trocado pela data na rota.
-{
-  const fonte = readFileSync(join(PHP_DIR, 'acesso', 'sumario', 'sumario_novo_c_descargas.php'), 'utf8');
-  const html = fonte
-    .slice(fonte.indexOf('<!DOCTYPE html>'))
-    .replace("<?= date('Y-m-d') ?>", '__HOJE__')
-    .replace(/\bsrc="\.\.\/assets\/img\//g, 'src="/acesso/img/');
-  if (!html.includes('__HOJE__') || html.includes('<?')) throw new Error('sumario_novo_c_descargas: sobrou PHP na página');
-  writeFileSync(
-    join(destino, 'sumario_hidrico.ts'),
-    `// Gerado por scripts/capturar-legado.mjs a partir de acesso/sumario/sumario_novo_c_descargas.php — não edite à mão.\nexport default ${JSON.stringify(html)};\n`,
-  );
-  console.log('acesso/sumario'.padEnd(36), String(html.length).padStart(6), 'caracteres');
-}
+// O Sumário Executivo — Situação Hídrica (acesso/sumario/sumario_novo_c_descargas.php) não é
+// mais capturado: desde 09/12/2026 tem visual próprio em src/conteudo/legado/sumario_hidrico.ts.

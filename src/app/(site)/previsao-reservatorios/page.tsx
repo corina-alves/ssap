@@ -9,7 +9,7 @@ import { classeChuva } from '@/lib/hidrologia/previsao';
 import areas from '@/conteudo/sistemas-produtores-areas.json';
 import { contornoSP, type Contorno } from '@/lib/integracoes/ibge';
 import { CENTROIDES_SISTEMAS, previsaoSistemas } from '@/lib/integracoes/openmeteo';
-import { Cartoes, COLUNAS, ESQUELETOS, Estrutura } from './estrutura';
+import { Cartoes, COLUNAS, ESQUELETOS, Estrutura, UNIDADES } from './estrutura';
 
 export const metadata: Metadata = {
   title: 'Previsão para os Sistemas Produtores',
@@ -109,10 +109,13 @@ async function Tabela() {
       <table className="table table-striped prevrsv-tabela">
         <thead>
           <tr>
-            {COLUNAS.map((c) => (
-              <th key={c}>{c}</th>
+            {COLUNAS.map((c, i) => (
+              <th key={c} rowSpan={UNIDADES[i] ? undefined : 2}>
+                {c}
+              </th>
             ))}
           </tr>
+          <tr className="linha-unidades">{COLUNAS.map((c, i) => (UNIDADES[i] ? <th key={c}>{UNIDADES[i]}</th> : null))}</tr>
         </thead>
         <tbody>
           {r.dados.map((x) => (

@@ -1,7 +1,7 @@
 import { volumeJaguari } from '../integracoes/ana';
 import { hojeSp, RE_DATA, somarDias } from '../integracoes/comum';
 import { chuvaPontos, type PrevisaoDiaria } from '../integracoes/openmeteo';
-import { ID_CANTAREIRA, ID_SIM, resumoDiario, resumosPeriodo, type SistemaSabesp } from '../integracoes/sabesp';
+import { diaCompleto, ID_CANTAREIRA, ID_SIM, resumoDiario, resumosPeriodo, type SistemaSabesp } from '../integracoes/sabesp';
 import { serie, SERIE_TRANSPOSICAO, type Ponto } from '../integracoes/ssd';
 
 /**
@@ -9,7 +9,11 @@ import { serie, SERIE_TRANSPOSICAO, type Ponto } from '../integracoes/ssd';
  * acesso/sumario/sumario_novo_c_descargas.php): reservatórios, chuva e vazão
  * (Sabesp), volume do Jaguari (SAR/ANA), transposição, captações e descargas
  * do Cantareira (SSD) e previsão de chuva por reservatório (Open-Meteo).
- * O JSON tem os mesmos campos do PHP, porque a página original é quem desenha.
+ * O JSON tem os campos do PHP (a página é quem desenha) e mais os da semana.
+ *
+ * Semana travada: o sumário mostra a semana de segunda a segunda (ex.: 30/11 a
+ * 07/12) e só muda na segunda seguinte, quando a SABESP publica o dia inteiro.
+ * A previsão de chuva é a única parte que segue a data de hoje.
  */
 
 export const SALA_SUMARIO = 'alfredo-pisani';
@@ -198,7 +202,7 @@ type PorReservatorio = Record<Reservatorio, number | null>;
 
 /**
  * Tabela de descargas do Cantareira: último valor diário, média dos 7 últimos
- * valores do mês e último valor mensal do ano, por reservatório. Se o total do
+ * valores (a semana) e último valor mensal do ano, por reservatório. Se o total do
  * Cantareira não vier, é a soma dos reservatórios disponíveis.
  */
 export function tabelaDescargas(dataFim: string, diarias: Record<Reservatorio, Ponto[]>, mensais: Record<Reservatorio, Ponto[]>) {
@@ -231,6 +235,9 @@ async function pontos(id: number, de: string, ate: string): Promise<Ponto[]> {
   return r?.ok ? r.dados.pontos : [];
 }
 
+const cortar = (r: Record<Reservatorio, Ponto[]>, ymd: string) =>
+  Object.fromEntries(Object.entries(r).map(([c, l]) => [c, ateDia(l, ymd)])) as Record<Reservatorio, Ponto[]>;
+
 async function porReservatorio(series: Record<Reservatorio, number>, de: string, ate: string): Promise<Record<Reservatorio, Ponto[]>> {
   const chaves = Object.keys(series) as Reservatorio[];
   const listas = await Promise.all(chaves.map((c) => pontos(series[c], de, ate)));
@@ -249,9 +256,32 @@ export function dataSumario(pedida: string | null): string {
   return pedida && RE_DATA.test(pedida) && !Number.isNaN(Date.parse(pedida)) && pedida <= hoje ? pedida : hoje;
 }
 
+/** Segunda-feira da semana da data (a própria data, se já for segunda). */
+export function segundaDaSemana(ymd: string): string {
+  const diaSemana = new Date(`${ymd}T12:00:00Z`).getUTCDay(); // 0 = domingo, 1 = segunda
+  return somarDias(ymd, -((diaSemana + 6) % 7));
+}
+
+/**
+ * Segunda-feira de referência do sumário para a data pedida: a da semana dela,
+ * ou a anterior enquanto a SABESP ainda não publicou o dia inteiro (segunda de manhã).
+ */
+export async function semanaSumario(pedida: string | null): Promise<string> {
+  const segunda = segundaDaSemana(dataSumario(pedida));
+  const r = await resumoDiario(segunda).catch(() => null);
+  return r && diaCompleto(r.valor) ? segunda : somarDias(segunda, -7);
+}
+
+/** Só os pontos até a data (as séries do SSD são pedidas até hoje, para pegar valor que chega atrasado). */
+const ateDia = (lista: Ponto[], ymd: string) => lista.filter((p) => p.data <= ymd);
+
+/** Sumário da semana que termina em `dataAtual` (a segunda-feira de semanaSumario). */
 export async function sumarioHidrico(dataAtual: string) {
   const inicioMes = `${dataAtual.slice(0, 7)}-01`;
   const inicioAno = `${dataAtual.slice(0, 4)}-01-01`;
+  // SSD até o fim da semana em curso (no máximo hoje): dado da segunda que chega atrasado ainda entra
+  const hoje = hojeSp();
+  const fimSsd = somarDias(dataAtual, 6) < hoje ? somarDias(dataAtual, 6) : hoje;
   const mesmoDia = (ano: number) => `${ano}${dataAtual.slice(4)}`;
   const ultimos7 = Array.from({ length: 7 }, (_, i) => somarDias(dataAtual, -i));
   const diasDoMes: string[] = [];
@@ -269,11 +299,11 @@ export async function sumarioHidrico(dataAtual: string) {
     resumosPeriodo(diasDoMes).catch(() => new Map<string, SistemaSabesp[]>()),
     chuvaPontos('sumario-hidrico', Object.values(RESERVATORIOS).flat().map(([, lat, lon]) => ({ lat, lon }))).catch(() => null),
     volumeJaguari(dataAtual).catch(() => null),
-    pontos(SERIE_TRANSPOSICAO, somarDias(dataAtual, -365), dataAtual), // os últimos 12 meses bastam para achar o último valor
-    pontos(SERIE_SANTA_INES_MENSAL, inicioAno, dataAtual),
-    pontos(SERIE_CAPTACAO_SIM_MENSAL, inicioAno, dataAtual),
-    porReservatorio(SERIES_DESCARGA_DIARIA, inicioMes, dataAtual),
-    porReservatorio(SERIES_DESCARGA_MENSAL, inicioAno, dataAtual),
+    pontos(SERIE_TRANSPOSICAO, somarDias(dataAtual, -365), fimSsd).then((l) => ateDia(l, dataAtual)), // os últimos 12 meses bastam para achar o último valor
+    pontos(SERIE_SANTA_INES_MENSAL, inicioAno, fimSsd).then((l) => ateDia(l, dataAtual)),
+    pontos(SERIE_CAPTACAO_SIM_MENSAL, inicioAno, fimSsd).then((l) => ateDia(l, dataAtual)),
+    porReservatorio(SERIES_DESCARGA_DIARIA, somarDias(dataAtual, -6), fimSsd).then((r) => cortar(r, dataAtual)), // a semana
+    porReservatorio(SERIES_DESCARGA_MENSAL, inicioAno, fimSsd).then((r) => cortar(r, dataAtual)),
   ]);
 
   // O SIM calculado fica na posição do id 75 da Sabesp (ou no fim, se ela não mandou).
@@ -310,7 +340,12 @@ export async function sumarioHidrico(dataAtual: string) {
 
   return {
     data: dataAtual,
-    semana: `${br(somarDias(dataAtual, -6))} a ${br(dataAtual)}`,
+    // de segunda a segunda: a variação do volume compara as duas, e os 7 dias da SABESP
+    // (medidos às 7 h) cobrem esse intervalo
+    semana: `${br(somarDias(dataAtual, -7))} a ${br(dataAtual)}`,
+    semanaInicio: somarDias(dataAtual, -7),
+    proximaAtualizacao: somarDias(dataAtual, 7),
+    hoje,
     cards,
     sim: { ...atual.get(ID_SIM)!, ...sete.sim },
     cantareira: cantareira ? { ...cantareira, ...sete.cantareira } : null,

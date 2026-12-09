@@ -1,5 +1,6 @@
 import 'server-only';
 import { query } from '../db';
+import { lembrar } from '../integracoes/cache';
 import { climatologia, PERIODO_PADRAO, type Criterio, type Estatistica, type Metodo, type PontoSerie, type TipoMedia } from './regras';
 import { compararLocal, periodoTodoAcervo, type Acumulado, type ComparacaoLocal, type Fonte, type MesLocal } from './selecao';
 import { UGRHIS } from '../hidrologia/situacao-rios';
@@ -142,6 +143,66 @@ export async function resumoUgrhis(f: Pick<Filtro, 'criterio' | 'fonte'>, ano: n
       anosHistorica: h ? [h.ini, h.fim] : null,
     };
   });
+}
+
+/** Estado de São Paulo inteiro, mês a mês (índice 0 = janeiro). */
+export type EstadoMensal = {
+  /** Chuva do ano: soma de cada posto de SP com o mês válido ÷ número de postos. */
+  observado: (number | null)[];
+  postos: number[];
+  /** Mês em andamento (telemetria): acumulado do dia 1 até este dia. */
+  ateDia: (number | null)[];
+  /** Média climatológica: as médias dos postos de SP no período de referência, somadas ÷ número de postos. */
+  climatologia: (number | null)[];
+  /** Período de referência de fato usado (o último calculado até o pedido). */
+  periodo: [number, number] | null;
+};
+
+/**
+ * Chuva do estado inteiro em `ano` e média climatológica do estado, mês a mês:
+ * média simples dos postos (como na aba "Chuva do mês"). Duas consultas leves:
+ * as linhas do ano e as médias por posto já calculadas (clima_normais_local).
+ */
+export async function estadoMensal(f: Pick<Filtro, 'criterio' | 'fonte' | 'periodo'>, ano: number): Promise<EstadoMensal> {
+  const vazio = <T>(v: T) => Array<T>(12).fill(v);
+  // 1 h no cache (o relatório é pedido por clique; o mês em andamento muda uma vez por dia)
+  const l = await lembrar('climatologia', `estado-mensal:${ano}:${f.fonte}:${f.criterio}:${f.periodo.join('-')}`, 60 * 60, () => lerEstadoMensal(f, ano), {
+    esperaFalhaSeg: 60,
+  }).catch(() => null);
+  return l?.valor ?? { observado: vazio(null), postos: vazio(0), ateDia: vazio(null), climatologia: vazio(null), periodo: null };
+}
+
+async function lerEstadoMensal(f: Pick<Filtro, 'criterio' | 'fonte' | 'periodo'>, ano: number): Promise<EstadoMensal | null> {
+  const [obs, clima] = await Promise.all([
+    query<{ mes: number; media: string; postos: number; ate_dia: number | null }>(
+      `SELECT c.mes, round(avg(c.total), 1) AS media, count(*)::int AS postos, max(c.ate_dia) AS ate_dia
+         FROM clima_chuva_mes c JOIN clima_postos p ON p.id = c.posto_id
+        WHERE c.ano = $1 AND c.fonte = $2 AND c.${coluna(f.criterio)} AND c.total IS NOT NULL AND p.ugrhi IS NOT NULL
+        GROUP BY c.mes`,
+      [ano, f.fonte],
+    ),
+    query<{ mes: number; media: string; ini: number; fim: number }>(
+      `SELECT n.mes, round(avg(n.media), 1) AS media, min(n.periodo_ini) AS ini, max(n.periodo_fim) AS fim
+         FROM clima_normais_local n JOIN clima_postos p ON p.id = n.codigo
+        WHERE n.escala = 'posto' AND n.periodo_ini = $1 AND n.criterio = $3 AND n.mes BETWEEN 1 AND 12 AND n.media IS NOT NULL AND p.ugrhi IS NOT NULL
+          AND n.periodo_fim = (SELECT max(periodo_fim) FROM clima_normais_local WHERE escala = 'posto' AND periodo_ini = $1 AND periodo_fim <= $2)
+        GROUP BY n.mes`,
+      [f.periodo[0], f.periodo[1], f.criterio],
+    ),
+  ]);
+  if (!obs.length && !clima.length) return null; // sem carga: não fica no cache
+  const vazio = <T>(v: T) => Array<T>(12).fill(v);
+  const r: EstadoMensal = { observado: vazio(null), postos: vazio(0), ateDia: vazio(null), climatologia: vazio(null), periodo: null };
+  for (const o of obs) {
+    r.observado[o.mes - 1] = Number(o.media);
+    r.postos[o.mes - 1] = o.postos;
+    r.ateDia[o.mes - 1] = o.ate_dia;
+  }
+  for (const c of clima) {
+    r.climatologia[c.mes - 1] = Number(c.media);
+    r.periodo = [c.ini, c.fim];
+  }
+  return r;
 }
 
 /** Rede do acervo ao longo do tempo: postos com pelo menos um mês válido em cada ano, por UGRHI. */

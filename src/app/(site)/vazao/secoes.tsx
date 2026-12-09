@@ -57,11 +57,11 @@ export function Secoes({ d, ano }: { d: Resumo | null; ano: number }) {
         {d ? <GraficosSistemas d={d} tipo="vazao" /> : <EsqueletoGraficosSistemas tipo="vazao" />}
       </Secao>
 
-      <Secao titulo="Acompanhamento da vazão natural dos sistemas produtores (m³/s)" icone="bi-table">
+      <Secao titulo="Acompanhamento da vazão natural dos sistemas produtores" icone="bi-table">
         {d ? (
-          <TabelaSistemas d={d} classe="vzo-tabela" rotuloDia="Vazão do dia" />
+          <TabelaSistemas d={d} classe="vzo-tabela" rotuloDia="Vazão do dia" tipo="vazao" />
         ) : (
-          <EsqueletoTabelaSistemas ano={ano} classe="vzo-tabela" rotuloDia="Vazão do dia" />
+          <EsqueletoTabelaSistemas ano={ano} classe="vzo-tabela" rotuloDia="Vazão do dia" tipo="vazao" />
         )}
       </Secao>
     </>

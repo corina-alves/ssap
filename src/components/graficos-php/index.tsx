@@ -287,6 +287,9 @@ function faixas() {
   return { f60: mk(60, '#f4b400'), f40: mk(40, '#e08600'), f30: mk(30, '#dc3545'), f20: mk(20, '#800080') };
 }
 
+/** Texto mais escuro e em negrito no comparativo de volumes (pedido da Sala, para leitura na tela e na impressão). */
+const TEXTO_ESCURO = '#14202c';
+
 /** "Comparativo de volumes" (grafSistema). */
 export function GraficoVolumeSistemas({
   labels,
@@ -322,13 +325,19 @@ export function GraficoVolumeSistemas({
           layout: { padding: { top: 18 } },
           interaction: { mode: 'index', intersect: false },
           plugins: {
-            legend: { position: 'top' },
-            datalabels: { anchor: 'end', align: 'top', offset: 4, formatter: (v: number | null) => duasCasas(v, '') },
+            legend: { position: 'top', labels: { color: TEXTO_ESCURO, font: { weight: 'bold' } } },
+            datalabels: { anchor: 'end', align: 'top', offset: 4, color: TEXTO_ESCURO, font: { weight: 'bold' }, formatter: (v: number | null) => duasCasas(v, '') },
             tooltip: { callbacks: { label: (c) => c.dataset.label + ': ' + duasCasas(c.parsed.y, '%') } },
             annotation: { annotations: faixas() },
           },
           scales: {
-            y: { beginAtZero: true, max: 120, title: { display: true, text: 'Volume (%)' }, ticks: { callback: (v) => inteiro(v, '%') } },
+            x: { ticks: { color: TEXTO_ESCURO, font: { weight: 'bold' } } },
+            y: {
+              beginAtZero: true,
+              max: 120,
+              title: { display: true, text: 'Volume (%)', color: TEXTO_ESCURO, font: { weight: 'bold' } },
+              ticks: { color: TEXTO_ESCURO, callback: (v) => inteiro(v, '%') },
+            },
           },
         },
         plugins: [ChartDataLabels],
@@ -555,6 +564,8 @@ const VARIANTES = {
     corMedia: '#fc9d10',
     unidade: ' mm',
     tituloY: 'Precipitação (mm)',
+    percentual: 'Média climatológica',
+    rotuloPercentual: 'Média climatológica (%)',
   },
   vazao: {
     id: 'graficoVazao',
@@ -564,6 +575,8 @@ const VARIANTES = {
     corMedia: '#ff7f0e',
     unidade: ' m³/s',
     tituloY: 'Vazão (m³/s)',
+    percentual: 'MLT',
+    rotuloPercentual: 'MLT – Média de Longo Termo (%)',
   },
 } as const;
 
@@ -576,7 +589,7 @@ export function GraficoSistemas({ tipo, linhas, anosReferencia }: { tipo: 'chuva
     <Canvas
       id={v.id}
       chave={JSON.stringify(linhas)}
-      rotulo={`${v.tituloY} por sistema. Mês atual: ${resumo(labels, col((l) => l.mes), v.unidade)}. MLT: ${resumo(labels, col((l) => l.mlt), '%')}.`}
+      rotulo={`${v.tituloY} por sistema. Mês atual: ${resumo(labels, col((l) => l.mes), v.unidade)}. ${v.percentual}: ${resumo(labels, col((l) => l.mlt), '%')}.`}
       montar={({ ChartDataLabels }) => ({
         type: 'bar',
         data: {
@@ -595,7 +608,7 @@ export function GraficoSistemas({ tipo, linhas, anosReferencia }: { tipo: 'chuva
             { type: 'bar', label: 'Média histórica', data: col((l) => l.mediaHistorica), backgroundColor: v.corMedia, order: 1 },
             {
               type: 'line',
-              label: 'MLT – Média de Longo Termo (%)',
+              label: v.rotuloPercentual,
               data: col((l) => l.mlt),
               borderColor: '#0b4f8a',
               backgroundColor: '#0b4f8a',
@@ -643,7 +656,7 @@ export function GraficoSistemas({ tipo, linhas, anosReferencia }: { tipo: 'chuva
           scales: {
             // grace: folga acima do maior valor, para os rótulos não invadirem a legenda.
             y: { beginAtZero: true, grace: '10%', position: 'left', title: { display: true, text: v.tituloY } },
-            y1: { beginAtZero: true, grace: '15%', position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'MLT (%)' } },
+            y1: { beginAtZero: true, grace: '15%', position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: `${v.percentual} (%)` } },
           },
         },
         plugins: [ChartDataLabels],

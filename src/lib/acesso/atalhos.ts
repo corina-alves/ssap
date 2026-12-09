@@ -90,7 +90,7 @@ export const ATALHOS: Record<string, Atalho[]> = {
       modulo: 'boletins',
       titulo: 'Sumário Executivo — Situação Hídrica',
       descricao: 'Reservatórios, chuva, vazão, previsão, descargas do Cantareira e outorgas (Sabesp, ANA, SSD e Open-Meteo).',
-      href: '/acesso/sumario/sumario_novo_c_descargas',
+      href: '/acesso/sumario/sumario_executivo_hidrica',
       icone: 'bi-clipboard-data',
       permissao: 'criar_boletim',
     },

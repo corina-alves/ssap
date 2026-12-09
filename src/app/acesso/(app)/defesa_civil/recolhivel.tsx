@@ -3,8 +3,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
 /**
- * Seção que abre e fecha pelo título (<details>). A escolha fica guardada no
- * navegador (`chave`), para não reabrir a cada atualização da página.
+ * Seção que abre e fecha pelo título (<details>). Começa fechada; se a pessoa
+ * abrir, a escolha fica guardada no navegador (`chave`) e a seção continua
+ * aberta nas próximas atualizações da página.
  */
 export function Recolhivel({ chave, titulo, children, className = '', id }: { chave: string; titulo: ReactNode; children: ReactNode; className?: string; id?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
@@ -13,9 +14,9 @@ export function Recolhivel({ chave, titulo, children, className = '', id }: { ch
     const el = ref.current;
     if (!el) return;
     try {
-      if (localStorage.getItem(`dc-recolher:${chave}`) === '1') el.open = false;
+      if (localStorage.getItem(`dc-recolher:${chave}`) === '0') el.open = true; // '0' = a pessoa deixou aberta
     } catch {
-      /* sem localStorage: fica aberta */
+      /* sem localStorage: fica fechada */
     }
     const guardar = () => {
       try {
@@ -24,15 +25,25 @@ export function Recolhivel({ chave, titulo, children, className = '', id }: { ch
         /* ignora */
       }
     };
+    // atalho do índice (#id): abre a seção
+    const peloAtalho = () => {
+      if (id && window.location.hash === `#${id}`) el.open = true;
+    };
+    peloAtalho();
     el.addEventListener('toggle', guardar);
-    return () => el.removeEventListener('toggle', guardar);
-  }, [chave]);
+    window.addEventListener('hashchange', peloAtalho);
+    return () => {
+      el.removeEventListener('toggle', guardar);
+      window.removeEventListener('hashchange', peloAtalho);
+    };
+  }, [chave, id]);
 
   return (
-    <details ref={ref} className={`dc-recolhivel ${className}`} id={id} open>
+    <details ref={ref} className={`dc-recolhivel ${className}`} id={id}>
       <summary className="acesso-card__titulo dc-recolhivel__titulo">
         <i className="bi bi-chevron-down dc-recolhivel__seta" aria-hidden />
         {titulo}
+        <span className="dc-detalhes__acao" aria-hidden />
       </summary>
       {children}
     </details>

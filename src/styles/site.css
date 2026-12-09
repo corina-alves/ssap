@@ -180,6 +180,13 @@ g:focus-visible > .mapa-area {
   }
 }
 
+/* Entre 1200 e 1299 px nem assim cabia (Outorgas saía da tela): o menu fica só com os nomes, sem os ícones. */
+@media (min-width: 1200px) and (max-width: 1299.98px) {
+  .public-page .menu .sssp-nav-list .sssp-nav-icon {
+    display: none;
+  }
+}
+
 /* Estágio de Emergência dos sistemas produtores: roxo (#800080) também nas regras copiadas do PHP. */
 .public-page .rsv-card.is-emergencia { --rsv-cor: var(--est-emergencia); }
 .public-page .rsv-estagios .cor.is-emergencia { background: var(--est-emergencia); }

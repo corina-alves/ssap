@@ -73,6 +73,8 @@ const nextConfig: NextConfig = {
       { source: '/acesso/admin/logs(\\.php)?', destination: '/acesso/auditoria', permanent: true },
       { source: '/acesso/admin/:pagina(salas|perfis|tipos-boletim)(\\.php)?', destination: '/acesso/:pagina', permanent: true },
       { source: '/acesso/salas/sala.php', destination: '/acesso/salas/sala', permanent: true },
+      // Sumário Executivo — Situação Hídrica: endereço novo desde 09/12/2026 (o antigo vinha do PHP).
+      { source: '/acesso/sumario/sumario_novo_c_descargas(\\.php)?', destination: '/acesso/sumario/sumario_executivo_hidrica', permanent: true },
       // Rotas da primeira versão em Next, antes de seguir os nomes do PHP.
       { source: '/chuvas', destination: '/precipitacao', permanent: true },
       { source: '/vazoes', destination: '/vazao', permanent: true },

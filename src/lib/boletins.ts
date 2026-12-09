@@ -5,45 +5,19 @@ import { auditar } from './auditoria';
 import { ErroUpload, lerPdfEnviado, registrarArquivo, removerDoDisco } from './arquivos';
 import { query, queryOne, transacao } from './db';
 import { tituloFixo } from './formato';
+import { acoesPermitidas, EDITAVEIS, ROTULO_STATUS, STATUS, TRANSICOES, type Acao, type Status } from './boletins-fluxo';
 import type { Origem } from './requisicao';
 
 /**
- * Módulo central de boletins — o mesmo para todas as salas e tipos.
- *
- * Fluxo de status (cada passo exige uma permissão NA SALA do boletim):
- *
- *   rascunho ──enviar_revisao──▶ em_revisao ──aprovar──▶ aprovado ──publicar──▶ publicado
- *      ▲  │                          │                     │  ▲                      │
- *      │  └──publicar (tipo sem revisão obrigatória)───────┼──┼──────────────────────┘
- *      └────────────── devolver ◀────┴─────────────────────┘  └──── despublicar ◀────┘
- *   rascunho/aprovado/publicado ──arquivar──▶ arquivado ──reabrir──▶ rascunho
+ * Módulo central de boletins — o mesmo para todas as salas e tipos. O fluxo de
+ * status (rascunho → revisão → aprovado → publicado, arquivar, publicar direto
+ * por tipo) e as permissões de cada passo estão em boletins-fluxo.ts.
  *
  * Toda mudança gera uma versão (fotografia em boletim_versoes) e entra na
  * auditoria. Publicado não pode ser editado nem excluído: despublique antes.
  */
 
-export const STATUS = ['rascunho', 'em_revisao', 'aprovado', 'publicado', 'arquivado'] as const;
-export type Status = (typeof STATUS)[number];
-export const ROTULO_STATUS: Record<Status, string> = {
-  rascunho: 'Rascunho',
-  em_revisao: 'Em revisão',
-  aprovado: 'Aprovado',
-  publicado: 'Publicado',
-  arquivado: 'Arquivado',
-};
-/** Situações em que o boletim ainda pode ser editado por quem tem editar_boletim. */
-export const EDITAVEIS: Status[] = ['rascunho', 'em_revisao'];
-
-export const TRANSICOES = {
-  enviar_revisao: { de: ['rascunho'], para: 'em_revisao', permissao: 'editar_boletim', rotulo: 'Enviar para revisão' },
-  aprovar: { de: ['em_revisao'], para: 'aprovado', permissao: 'aprovar_boletim', rotulo: 'Aprovar' },
-  devolver: { de: ['em_revisao', 'aprovado'], para: 'rascunho', permissao: 'aprovar_boletim', rotulo: 'Devolver para ajustes' },
-  publicar: { de: ['aprovado', 'rascunho'], para: 'publicado', permissao: 'publicar_boletim', rotulo: 'Publicar no site' },
-  despublicar: { de: ['publicado'], para: 'aprovado', permissao: 'publicar_boletim', rotulo: 'Despublicar' },
-  arquivar: { de: ['rascunho', 'aprovado', 'publicado'], para: 'arquivado', permissao: 'publicar_boletim', rotulo: 'Arquivar' },
-  reabrir: { de: ['arquivado'], para: 'rascunho', permissao: 'editar_boletim', rotulo: 'Reabrir como rascunho' },
-} as const satisfies Record<string, { de: readonly Status[]; para: Status; permissao: string; rotulo: string }>;
-export type Acao = keyof typeof TRANSICOES;
+export { EDITAVEIS, PUBLICAR_DIRETO, ROTULO_STATUS, STATUS, TRANSICOES, type Acao, type Status } from './boletins-fluxo';
 
 export type Autor = { id: number; nome: string };
 type Resultado<T = object> = ({ ok: true } & T) | { ok: false; erros: string[] };
@@ -247,14 +221,7 @@ export async function arquivoDaVersao(boletimId: number, versao: number): Promis
 export type AcaoDisponivel = { acao: Acao; rotulo: string; bloqueio: string | null };
 
 export function acoesDisponiveis(b: Boletim, a: Acl): AcaoDisponivel[] {
-  const r: AcaoDisponivel[] = [];
-  for (const [acao, t] of Object.entries(TRANSICOES) as [Acao, (typeof TRANSICOES)[Acao]][]) {
-    if (!(t.de as readonly Status[]).includes(b.status) || !a.pode(t.permissao, b.sala_id)) continue;
-    // Tipo que exige revisão: rascunho não publica direto.
-    if (acao === 'publicar' && b.status === 'rascunho' && b.exige_revisao) continue;
-    r.push({ acao, rotulo: t.rotulo, bloqueio: bloqueio(acao, b) });
-  }
-  return r;
+  return acoesPermitidas(b, (p, s) => a.pode(p, s)).map((acao) => ({ acao, rotulo: TRANSICOES[acao].rotulo, bloqueio: bloqueio(acao, b) }));
 }
 
 function bloqueio(acao: Acao, b: Boletim): string | null {

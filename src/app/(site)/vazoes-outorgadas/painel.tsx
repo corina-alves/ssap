@@ -137,12 +137,21 @@ export function Painel({ d, aviso }: { d: PainelOutorgas | null; aviso?: string 
           <table className="out-table">
             <thead>
               <tr>
-                <th>Sistema</th>
+                <th rowSpan={2}>Sistema</th>
                 <th className="text-end">Captação</th>
                 <th className="text-end">Limite de retirada</th>
                 <th className="text-end">Uso</th>
                 <th className="text-end">Margem</th>
-                <th className="text-center">Situação</th>
+                <th rowSpan={2} className="text-center">
+                  Situação
+                </th>
+              </tr>
+              {/* unidades embaixo do nome da coluna: nas células, só o número */}
+              <tr className="linha-unidades">
+                <th className="text-end">m³/s</th>
+                <th className="text-end">m³/s</th>
+                <th className="text-end">%</th>
+                <th className="text-end">m³/s</th>
               </tr>
             </thead>
             <tbody>
@@ -162,13 +171,13 @@ export function Painel({ d, aviso }: { d: PainelOutorgas | null; aviso?: string 
                       )}
                     </td>
                     <td className="text-end">
-                      <strong>{ou(carregando, () => `${n(s.captacao)} m³/s`)}</strong>
+                      <strong>{ou(carregando, () => n(s.captacao))}</strong>
                     </td>
-                    <td className="text-end">{n(s.outorga)} m³/s</td>
+                    <td className="text-end">{n(s.outorga)}</td>
                     <td className="text-end">
-                      <strong style={{ color: st.cor }}>{ou(carregando, () => n(s.percentual, '%'), '3rem')}</strong>
+                      <strong style={{ color: st.cor }}>{ou(carregando, () => n(s.percentual), '3rem')}</strong>
                     </td>
-                    <td className="text-end">{ou(carregando, () => `${n(s.margem)} m³/s`)}</td>
+                    <td className="text-end">{ou(carregando, () => n(s.margem))}</td>
                     <td className="text-center">{ou(carregando, () => <span className={`out-badge ${st.classe}`}>{st.rotulo}</span>, '5rem')}</td>
                   </tr>
                 );

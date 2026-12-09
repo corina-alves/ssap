@@ -1,5 +1,9 @@
 import { lembrar } from '../integracoes/cache';
 import { buscarSibh, chuvaAcumuladaPostos, type Cotas } from '../integracoes/sibh-medicoes';
+import type { LinhaMes } from '../climatologia/chuva-mes';
+import { GRAVES, juntar, montarZap, ORDEM, SITUACOES, type PartesZap, type Situacao } from './mensagem-zap';
+
+export { SITUACOES, type PartesZap, type Situacao };
 
 /**
  * Situação dos rios, córregos e piscinões (fluviômetros do SIBH) para as
@@ -14,18 +18,6 @@ import { buscarSibh, chuvaAcumuladaPostos, type Cotas } from '../integracoes/sib
 
 const SERVICO = 'defesa_civil';
 export const CACHE_SEGUNDOS = 180;
-
-/** Ordem de gravidade (maior primeiro) e rótulos. */
-export const SITUACOES = {
-  extravasamento: 'Extravasamento',
-  emergencia: 'Emergência',
-  alerta: 'Alerta',
-  atencao: 'Atenção',
-  normal: 'Normal',
-} as const;
-export type Situacao = keyof typeof SITUACOES;
-const GRAVES = ['extravasamento', 'emergencia', 'alerta', 'atencao'] as const;
-const ORDEM = Object.keys(SITUACOES) as Situacao[];
 
 export const UGRHIS: Record<number, string> = {
   1: 'Mantiqueira', 2: 'Paraíba do Sul', 3: 'Litoral Norte', 4: 'Pardo',
@@ -231,11 +223,6 @@ export function nomeTexto(p: { nome: string }): string {
   return r ? `${r[1]!.trim()} – ${r[2]!.trim()}` : n;
 }
 
-function juntar(itens: string[]): string {
-  if (itens.length <= 1) return itens[0] ?? '';
-  return `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
-}
-
 const EXTENSO: Record<number, string> = { 2: 'dois', 3: 'três', 4: 'quatro', 5: 'cinco', 6: 'seis', 7: 'sete', 8: 'oito', 9: 'nove', 10: 'dez' };
 
 function fraseTendencia(t: Tendencia | null, tambem: boolean): string {
@@ -313,49 +300,55 @@ const fmtDia = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo',
 /** Primeira linha das mensagens de WhatsApp, antes do título. */
 export const CABECALHO_ZAP = '*SP-Águas* planilha atualizada';
 
+const FONTE_ZAP = '_Fonte: SIBH — SP Águas · Sala de Situação Alfredo Pisani_';
+const contagemPor = (por: Record<Situacao, Posto[]>) => Object.fromEntries(ORDEM.map((k) => [k, por[k].length])) as Record<Situacao, number>;
+const tituloBloco = (k: Situacao) => `${EMOJIS[k]} *${k === 'normal' ? 'CONDIÇÃO NORMAL' : SITUACOES[k].toLocaleUpperCase('pt-BR')}*`;
+/** Linha de um ponto em condição normal: só o nome e o nível. */
+const linhaNormal = (p: Posto) => `▪️ ${nomeTexto(p)} (${p.prefixo}) — ${m(p.nivel, 2)} m`;
+
+/** Linhas do resumo: quantos pontos em cada situação. */
+function linhasResumo(por: Record<Situacao, Posto[]>): string[] {
+  return ORDEM.filter((k) => por[k].length).map(
+    (k) => `${EMOJIS[k]} ${por[k].length}${k === 'normal' ? ' em condição normal' : ` em ${SITUACOES[k].toLocaleLowerCase('pt-BR')}`}`,
+  );
+}
+
 /**
  * Mesma informação do texto(), formatada para WhatsApp: ícones, *negrito* e
- * _itálico_, um bloco por situação e uma linha por ponto.
+ * _itálico_, um bloco por situação e uma linha por ponto. Em partes: a tela
+ * monta a mensagem só com as situações escolhidas (mensagem-zap.ts). O bloco
+ * "condição normal" (nome e nível de cada ponto) só entra se for escolhido.
  */
-export function textoWhatsapp(postos: Posto[], titulo: string, geradoEm: number, blocoChuva = '', tipo: TipoPonto = 'rios'): string {
+export function partesWhatsapp(postos: Posto[], titulo: string, geradoEm: number, blocoChuva = '', tipo: TipoPonto = 'rios'): PartesZap {
   const por = porSituacao(postos);
-  const l = [CABECALHO_ZAP, `🌊 *SITUAÇÃO DOS ${TITULO_TIPO[tipo]}*`, `📍 *${titulo}*`, `🗓️ ${fmtDia.format(new Date(geradoEm * 1000))}  🕒 ${hora(geradoEm)}`, ''];
-  if (!postos.length) {
-    l.push('ℹ️ Sem pontos monitorados com dados na última hora.');
-  } else {
-    l.push(`📊 *Resumo* (${postos.length} ${postos.length === 1 ? 'ponto monitorado' : 'pontos monitorados'})`);
-    for (const k of ORDEM) {
-      const n = por[k].length;
-      if (n) l.push(`${EMOJIS[k]} ${n}${k === 'normal' ? ' em condição normal' : ` em ${SITUACOES[k].toLocaleLowerCase('pt-BR')}`}`);
-    }
-    for (const k of GRAVES) {
-      if (!por[k].length) continue;
-      l.push('', `${EMOJIS[k]} *${SITUACOES[k].toLocaleUpperCase('pt-BR')}*`);
-      for (const p of por[k]) l.push(...linhasPonto(p));
-    }
-    l.push(
-      '',
-      por.normal.length === postos.length ? '✅ Todos os pontos em condição normal.' : por.normal.length === 0 ? '❗ Nenhum ponto em condição normal.' : '✅ Demais pontos em condição normal.',
-    );
-  }
-  if (blocoChuva) l.push('', blocoChuva);
-  l.push('', '_Fonte: SIBH — SP Águas · Sala de Situação Alfredo Pisani_');
-  return l.join('\n');
+  const inicio = [CABECALHO_ZAP, `🌊 *SITUAÇÃO DOS ${TITULO_TIPO[tipo]}*`, `📍 *${titulo}*`, `🗓️ ${fmtDia.format(new Date(geradoEm * 1000))}  🕒 ${hora(geradoEm)}`, ''];
+  if (!postos.length) inicio.push('ℹ️ Sem pontos monitorados com dados na última hora.');
+  else inicio.push(`📊 *Resumo* (${postos.length} ${postos.length === 1 ? 'ponto monitorado' : 'pontos monitorados'})`, ...linhasResumo(por));
+  const blocos: PartesZap['blocos'] = {};
+  for (const k of GRAVES) if (por[k].length) blocos[k] = [tituloBloco(k), ...por[k].flatMap(linhasPonto)];
+  if (por.normal.length) blocos.normal = [tituloBloco('normal'), ...por.normal.map(linhaNormal)];
+  return { inicio, blocos, contagem: contagemPor(por), fim: [...(blocoChuva ? [blocoChuva] : []), FONTE_ZAP] };
+}
+
+/** Mensagem de WhatsApp de uma UGRHI com os pontos fora do normal (todas as situações de alerta). */
+export function textoWhatsapp(postos: Posto[], titulo: string, geradoEm: number, blocoChuva = '', tipo: TipoPonto = 'rios'): string {
+  return montarZap(partesWhatsapp(postos, titulo, geradoEm, blocoChuva, tipo), GRAVES);
 }
 
 const nomeUgrhiZap = (u: number) => (UGRHIS[u] ? `UGRHI ${u} — ${UGRHIS[u]}` : 'Sem UGRHI');
 
 /**
- * Mensagem única do estado: os pontos fora do normal de todas as UGRHIs, um
- * bloco por situação e, dentro dele, agrupados por UGRHI. Com `todas`, traz
- * também os pontos em condição normal (por UGRHI) e a situação de cada uma das
- * 22 UGRHIs, inclusive as sem ponto monitorado.
+ * Mensagem única do estado: os pontos de todas as UGRHIs, um bloco por
+ * situação e, dentro dele, agrupados por UGRHI (o bloco "condição normal" só
+ * entra se for escolhido). Com `todas`, o título diz "todas as UGRHIs" e a
+ * mensagem traz no fim a situação de cada uma das 22 UGRHIs, inclusive as sem
+ * ponto monitorado.
  */
-export function textoWhatsappEstado(postos: Posto[], geradoEm: number, tipo: TipoPonto, todas: boolean): string {
+export function partesWhatsappEstado(postos: Posto[], geradoEm: number, tipo: TipoPonto, todas: boolean): PartesZap {
   const por = porSituacao(postos);
   const fora = postos.length - por.normal.length;
   const nUgrhisFora = new Set(postos.filter((p) => p.situacao !== 'normal').map((p) => p.ugrhi)).size;
-  const l = [
+  const inicio = [
     CABECALHO_ZAP,
     `🌊 *SITUAÇÃO DOS ${TITULO_TIPO[tipo]}*`,
     `📍 *Estado de São Paulo — ${todas ? 'todas as UGRHIs' : 'pontos fora do normal'}*`,
@@ -363,43 +356,27 @@ export function textoWhatsappEstado(postos: Posto[], geradoEm: number, tipo: Tip
     '',
   ];
   if (!postos.length) {
-    l.push('ℹ️ Sem pontos monitorados com dados na última hora.');
+    inicio.push('ℹ️ Sem pontos monitorados com dados na última hora.');
   } else {
-    l.push(
+    inicio.push(
       `📊 *Resumo* (${fora} ${fora === 1 ? 'ponto fora do normal' : 'pontos fora do normal'}${fora ? ` em ${nUgrhisFora} ${nUgrhisFora === 1 ? 'UGRHI' : 'UGRHIs'}` : ''}; ${postos.length} monitorados)`,
+      ...linhasResumo(por),
     );
-    for (const k of ORDEM) {
-      const n = por[k].length;
-      if (n) l.push(`${EMOJIS[k]} ${n}${k === 'normal' ? ' em condição normal' : ` em ${SITUACOES[k].toLocaleLowerCase('pt-BR')}`}`);
-    }
-    // a lista já vem por gravidade; dentro de cada situação, por UGRHI
-    const porUgrhi = (lista: Posto[]) => {
-      const g = new Map<number, Posto[]>();
-      for (const p of [...lista].sort((a, b) => a.ugrhi - b.ugrhi)) g.set(p.ugrhi, [...(g.get(p.ugrhi) ?? []), p]);
-      return g;
-    };
-    for (const k of GRAVES) {
-      if (!por[k].length) continue;
-      l.push('', `${EMOJIS[k]} *${SITUACOES[k].toLocaleUpperCase('pt-BR')}*`);
-      for (const [u, lista] of porUgrhi(por[k])) {
-        l.push(`📍 _${nomeUgrhiZap(u)}_`);
-        for (const p of lista) l.push(...linhasPonto(p));
-      }
-    }
-    if (todas && por.normal.length) {
-      l.push('', `${EMOJIS.normal} *CONDIÇÃO NORMAL*`);
-      for (const [u, lista] of porUgrhi(por.normal)) {
-        l.push(`📍 _${nomeUgrhiZap(u)}_`);
-        for (const p of lista) l.push(`▪️ ${nomeTexto(p)} (${p.prefixo}) — ${m(p.nivel, 2)} m`);
-      }
-    }
-    if (!todas) {
-      l.push('', fora === 0 ? '✅ Todos os pontos em condição normal.' : '✅ Demais pontos em condição normal.');
-    }
   }
+  // a lista já vem por gravidade; dentro de cada situação, por UGRHI
+  const porUgrhi = (lista: Posto[], linhas: (p: Posto) => string[]) => {
+    const g = new Map<number, Posto[]>();
+    for (const p of [...lista].sort((a, b) => a.ugrhi - b.ugrhi)) g.set(p.ugrhi, [...(g.get(p.ugrhi) ?? []), p]);
+    return [...g].flatMap(([u, l]) => [`📍 _${nomeUgrhiZap(u)}_`, ...l.flatMap(linhas)]);
+  };
+  const blocos: PartesZap['blocos'] = {};
+  for (const k of GRAVES) if (por[k].length) blocos[k] = [tituloBloco(k), ...porUgrhi(por[k], linhasPonto)];
+  if (por.normal.length) blocos.normal = [tituloBloco('normal'), ...porUgrhi(por.normal, (p) => [linhaNormal(p)])];
+
+  const fim: string[] = [];
   if (todas) {
     // situação de cada UGRHI do estado, inclusive as sem ponto monitorado
-    l.push('', '📋 *SITUAÇÃO POR UGRHI*');
+    const l = ['📋 *SITUAÇÃO POR UGRHI*'];
     for (const u of Object.keys(UGRHIS).map(Number)) {
       const lista = postos.filter((p) => p.ugrhi === u);
       if (!lista.length) {
@@ -410,9 +387,15 @@ export function textoWhatsappEstado(postos: Posto[], geradoEm: number, tipo: Tip
       const partes = ORDEM.filter((k) => pu[k].length).map((k) => `${pu[k].length} ${k === 'normal' ? 'normal' : SITUACOES[k].toLocaleLowerCase('pt-BR')}`);
       l.push(`${EMOJIS[ORDEM.find((k) => pu[k].length)!]} ${nomeUgrhiZap(u)}: ${partes.join(', ')}`);
     }
+    fim.push(l.join('\n'));
   }
-  l.push('', '_Fonte: SIBH — SP Águas · Sala de Situação Alfredo Pisani_');
-  return l.join('\n');
+  fim.push(FONTE_ZAP);
+  return { inicio, blocos, contagem: contagemPor(por), fim };
+}
+
+/** Mensagem do estado: com `todas`, também os pontos em condição normal. */
+export function textoWhatsappEstado(postos: Posto[], geradoEm: number, tipo: TipoPonto, todas: boolean): string {
+  return montarZap(partesWhatsappEstado(postos, geradoEm, tipo, todas), todas ? ORDEM : GRAVES);
 }
 
 // ------------------------------------------------------------------ mapa
@@ -565,6 +548,52 @@ export function textoChuvaWhatsapp(chuva: PontoChuva[], horas: number, max = 10)
   return l.join('\n');
 }
 
+// ------------------------------------------------------------------ chuva do mês (climatologia)
+
+/** Chuva do mês em andamento de UMA área (climatologia, chuva-mes.ts); `linha` null = sem dados. */
+export type ChuvaDoMes = { ano: number; mes: number; linha: LinhaMes | null };
+
+const fmtNomeMes = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' });
+/** 12 → "dezembro". */
+export const nomeMes = (mes: number) => fmtNomeMes.format(new Date(Date.UTC(2000, mes - 1, 15)));
+/** "1º a 07/12" (até o último dia fechado). */
+export const periodoMes = (c: ChuvaDoMes) =>
+  c.linha?.ateDia ? `1º a ${String(c.linha.ateDia).padStart(2, '0')}/${String(c.mes).padStart(2, '0')}` : '';
+/** [2015, …, 2025] → "2015–2025". */
+export const anosMedia = (anos: number[]) => (anos.length > 1 ? `${anos[0]}–${anos[anos.length - 1]}` : anos.length ? String(anos[0]) : '');
+
+/** Bloco da mensagem de WhatsApp: chuva do mês até ontem e a média histórica do mês. */
+export function textoChuvaMesWhatsapp(c: ChuvaDoMes): string {
+  const nm = nomeMes(c.mes);
+  const l = c.linha;
+  const per = periodoMes(c);
+  const linhas = [`📅 *CHUVA DO MÊS — ${nm.toLocaleUpperCase('pt-BR')}*${per ? ` (${per})` : ''}`];
+  linhas.push(
+    l?.acumulado != null
+      ? `▪️ Acumulado: *${m(l.acumulado, 1)} mm*${l.postos > 1 ? ` (média de ${l.postos} pluviômetros)` : ''}`
+      : '▪️ Acumulado: sem dado do mês ainda',
+  );
+  linhas.push(
+    l?.historica != null
+      ? `▪️ Média histórica de ${nm}: ${m(l.historica, 1)} mm (${anosMedia(l.anos)})${l.percentual != null ? ` — *${m(l.percentual, 0)}%* da média` : ''}`
+      : `▪️ Média histórica de ${nm}: sem dado`,
+  );
+  return linhas.join('\n');
+}
+
+/** Parágrafo do comunicado com a chuva do mês (`onde`: "no município", "na UGRHI"); null sem dados. */
+export function textoChuvaMes(c: ChuvaDoMes, onde: string): string | null {
+  const l = c.linha;
+  if (!l || (l.acumulado == null && l.historica == null)) return null;
+  const nm = nomeMes(c.mes);
+  const media = l.historica != null ? `**${m(l.historica, 1)} mm**, média de ${anosMedia(l.anos).replace('–', ' a ')}` : null;
+  if (l.acumulado == null) return `A média histórica de chuva de ${nm} ${onde} é de ${media}. Ainda não há dia fechado com chuva medida neste mês.`;
+  const quando = l.ateDia ? `De 1º a ${l.ateDia} de ${nm}` : `Em ${nm}`;
+  const comparacao =
+    l.percentual != null ? `, o que corresponde a **${m(l.percentual, 0)}%** da média histórica do mês (${media})` : media ? `; a média histórica do mês é de ${media}` : '';
+  return `${quando}, a chuva ${l.postos > 1 ? 'média acumulada' : 'acumulada'} ${onde} foi de **${m(l.acumulado, 1)} mm**${comparacao}.`;
+}
+
 // ------------------------------------------------------------------ consulta por município
 
 /** Janelas da consulta por município (horas), na ordem em que aparecem. */
@@ -641,7 +670,7 @@ function semCidade(nome: string, cidade: string): string {
   return curto && curto !== n.slice(cidade.length).trim() ? curto : n; // só tira quando vem "Cidade – resto"
 }
 
-/** Mensagem de WhatsApp do município: chuva de 1 h a 72 h e nível dos pontos monitorados. */
+/** Mensagem de WhatsApp do município: chuva de 1 h a 72 h, chuva do mês (`mes`) e nível dos pontos monitorados. */
 export function textoWhatsappMunicipio(
   cidade: string,
   ugrhis: string,
@@ -649,6 +678,7 @@ export function textoWhatsappMunicipio(
   rios: Posto[],
   geradoEm: number,
   tipo: TipoPonto,
+  mes?: ChuvaDoMes,
 ): string {
   const l = [CABECALHO_ZAP, `📍 *MUNICÍPIO DE ${cidade.toLocaleUpperCase('pt-BR')}*`];
   if (ugrhis) l.push(`_${ugrhis}_`);
@@ -672,6 +702,7 @@ export function textoWhatsappMunicipio(
     }
     if (!varios) l.push(`_Pluviômetro ${semCidade(chuva.postos[0]!.n, cidade)} (${chuva.postos[0]!.p})_`);
   }
+  if (mes) l.push('', textoChuvaMesWhatsapp(mes));
   l.push('', `🌊 *NÍVEL DOS ${TITULO_TIPO[tipo]}*`);
   if (!rios.length) {
     l.push('ℹ️ Sem ponto com cota de alerta monitorado no município.');
@@ -686,8 +717,8 @@ export function textoWhatsappMunicipio(
   return l.join('\n');
 }
 
-/** Texto corrido do município (comunicado), com **negrito** nos valores e na situação. */
-export function textoMunicipio(cidade: string, chuva: ChuvaMun, rios: Posto[]): string {
+/** Texto corrido do município (comunicado), com **negrito** nos valores e na situação; `mes` acrescenta a chuva do mês. */
+export function textoMunicipio(cidade: string, chuva: ChuvaMun, rios: Posto[], mes?: ChuvaDoMes): string {
   const par: string[] = [];
   if (!chuva.postos.length) {
     par.push(`Não há pluviômetro com leitura no município de ${cidade}.`);
@@ -706,6 +737,8 @@ export function textoMunicipio(cidade: string, chuva: ChuvaMun, rios: Posto[]): 
       if (max72) par.push(`O maior acumulado de 72 horas foi registrado no posto ${max72.posto}.`);
     }
   }
+  const paragrafoMes = mes ? textoChuvaMes(mes, 'no município') : null;
+  if (paragrafoMes) par.push(paragrafoMes);
   if (!rios.length) par.push('Não há ponto fluviométrico com cota de alerta monitorado no município.');
   else par.push(texto(rios, (t) => `**${t}**`));
   return par.join('\n\n');

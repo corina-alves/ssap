@@ -14,7 +14,7 @@ type Item = { href: string; rotulo: string; icone: string; novaAba?: boolean };
 type Grupo = { rotulo: string; icone: string; cabecalho: string; itens: (Item | 'divisor')[]; ativos: string[] };
 
 const SIMPLES: (Item & { ativos: string[] })[] = [
-  { href: '/reservatorios', rotulo: 'Reservatórios', icone: 'bi-water', ativos: ['/reservatorios'] },
+  { href: '/reservatorios', rotulo: 'Volumes', icone: 'bi-water', ativos: ['/reservatorios'] },
   { href: '/precipitacao', rotulo: 'Precipitação', icone: 'bi-cloud-rain', ativos: ['/precipitacao'] },
   { href: '/vazao', rotulo: 'Vazões', icone: 'bi-activity', ativos: ['/vazao'] },
   { href: '/monitoramento_hidrologico', rotulo: 'Monitoramento', icone: 'bi-broadcast-pin', ativos: ['/monitoramento_hidrologico'] },

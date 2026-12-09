@@ -80,6 +80,8 @@
 .rsv-tabela { width: 100%; }
 .rsv-tabela th, .rsv-tabela td { text-align: center; vertical-align: middle; font-size: .86rem; }
 .rsv-tabela th:first-child, .rsv-tabela td:first-child { text-align: left; }
+.rsv-tabela thead tr.linha-unidades th { text-align: center; }
+.rsv-transp .rsv-tabela thead tr.linha-unidades th { text-align: right; }
 .rsv-pos { color: var(--sp-green); font-weight: 700; }
 .rsv-neg { color: var(--sp-danger); font-weight: 700; }
 

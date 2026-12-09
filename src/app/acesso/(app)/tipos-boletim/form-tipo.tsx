@@ -77,7 +77,11 @@ export function FormTipo({
             <label className="check">
               <input type="checkbox" name="exige_revisao" value="1" defaultChecked={v.exigeRevisao} />
               <span>
-                Exige revisão <small className="suave">— o boletim passa por aprovação antes de publicar</small>
+                Exige revisão{' '}
+                <small className="suave">
+                  — o boletim passa por aprovação antes de publicar; quem tem a permissão de publicar direto este tipo (diário, mensal ou sumário) publica sem a
+                  revisão
+                </small>
               </span>
             </label>
             <label className="check">

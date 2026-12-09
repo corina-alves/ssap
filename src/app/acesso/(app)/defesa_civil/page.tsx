@@ -1,14 +1,22 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { Cabecalho } from '@/components/acesso/pecas';
 import { ScriptsLegado } from '@/components/acesso/scripts-legado';
 import { SelectAutoEnvio } from '@/components/site/auto-envio';
 import limites from '@/conteudo/ugrhi.json';
 import { acl } from '@/lib/auth/acl';
+import { chuvaDoMesAtual, municipiosPorNome } from '@/lib/climatologia/chuva-mes';
 import { REGIONAIS, regionalDoPonto } from '@/lib/hidrologia/regionais-defesa-civil';
 import {
+  anosMedia,
   chaveMunicipio,
   chuvaEstado,
+  nomeMes,
+  periodoMes,
+  textoChuvaMes,
+  textoChuvaMesWhatsapp,
+  type ChuvaDoMes,
   chuvaMunicipio,
   chuvaPorMunicipio,
   HORAS_MUNICIPIO,
@@ -22,12 +30,12 @@ import {
   LIMITE_CHUVA_MM,
   m,
   mapaUgrhi,
+  partesWhatsapp,
+  partesWhatsappEstado,
   SITUACOES,
   situacaoRios,
   texto,
   textoChuvaWhatsapp,
-  textoWhatsapp,
-  textoWhatsappEstado,
   TIPOS_PONTO,
   TITULO_TIPO,
   UGRHIS,
@@ -37,6 +45,7 @@ import {
   type TipoPonto,
 } from '@/lib/hidrologia/situacao-rios';
 import { Comunicado } from './comunicado';
+import { MensagemZap } from './mensagem-zap';
 import { Recolhivel } from './recolhivel';
 import { MapaRegionais, type PostoMapa, type RegionalMapa } from './mapa-regionais';
 
@@ -44,6 +53,8 @@ export const metadata: Metadata = { title: 'Defesa Civil' };
 
 const ORDEM = Object.keys(SITUACOES) as Situacao[];
 const GRAVES = ['atencao', 'alerta', 'emergencia', 'extravasamento'] as const;
+/** Situações que entram nas mensagens de WhatsApp sem mexer nos filtros. */
+const FORA_DO_NORMAL = ['extravasamento', 'emergencia', 'alerta', 'atencao'] as const;
 const ICONES: Record<Situacao, string> = {
   extravasamento: 'bi-exclamation-octagon-fill',
   emergencia: 'bi-exclamation-triangle-fill',
@@ -76,19 +87,27 @@ function TabelaPontos({ linhas, regional, comUgrhi = false }: { linhas: Posto[];
       <table className="table table-sm align-middle mb-0 dc-tabela">
         <thead>
           <tr>
-            <th>Situação</th>
-            <th>Posto</th>
-            <th>Município</th>
-            {comUgrhi && <th>UGRHI</th>}
-            <th>Regional</th>
-            <th className="text-end">Nível (m)</th>
-            <th>Hora</th>
-            <th>Tendência (1 h)</th>
+            <th rowSpan={2}>Situação</th>
+            <th rowSpan={2}>Posto</th>
+            <th rowSpan={2}>Município</th>
+            {comUgrhi && <th rowSpan={2}>UGRHI</th>}
+            <th rowSpan={2}>Regional</th>
+            <th className="text-end">Nível</th>
+            <th rowSpan={2}>Hora</th>
+            <th rowSpan={2}>Tendência (1 h)</th>
             <th className="text-end">Atenção</th>
             <th className="text-end">Alerta</th>
             <th className="text-end">Emergência</th>
             <th className="text-end">Extravas.</th>
             <th className="text-end">Acima da cota</th>
+          </tr>
+          {/* unidades embaixo do nome da coluna: nas células, só o número (cola certo no Excel) */}
+          <tr className="linha-unidades">
+            {['nivel', ...GRAVES, 'acima'].map((k) => (
+              <th key={k} className="text-end">
+                m
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -136,11 +155,71 @@ function TabelaPontos({ linhas, regional, comUgrhi = false }: { linhas: Posto[];
                   {m(p.cotas[k], 2)}
                 </td>
               ))}
-              <td className="text-end">{p.acima !== null ? `+${m(p.acima, 3)} m` : '—'}</td>
+              {/* sem "+" na frente: colado no Excel, viraria fórmula */}
+              <td className="text-end">{p.acima !== null ? m(p.acima, 3) : '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Lista (tabela) que começa fechada e abre ao clicar no título; o mesmo clique fecha. */
+function Lista({ titulo, children }: { titulo: ReactNode; children: ReactNode }) {
+  return (
+    <details className="dc-detalhes">
+      <summary>
+        <i className="bi bi-chevron-right dc-detalhes__seta" aria-hidden />
+        <span className="dc-detalhes__titulo">{titulo}</span>
+        <span className="dc-detalhes__acao" aria-hidden />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+/** A climatologia tem algum número para a área? */
+const temChuvaMes = (c: ChuvaDoMes) => !!c.linha && (c.linha.acumulado != null || c.linha.historica != null);
+
+/**
+ * Chuva do mês em andamento (até o último dia fechado), média histórica do mesmo
+ * mês (2015 em diante, como na aba "Chuva do mês" da climatologia) e quanto da
+ * média já choveu. `onde`: "o município", "a UGRHI".
+ */
+function ChuvaMes({ c, onde }: { c: ChuvaDoMes; onde: string }) {
+  const nm = nomeMes(c.mes);
+  const l = c.linha;
+  if (!l || !temChuvaMes(c)) {
+    return (
+      <p className="small text-secondary mb-3">
+        <i className="bi bi-calendar3" /> Chuva do mês e média histórica de {nm}: sem dados da climatologia para {onde}.
+      </p>
+    );
+  }
+  const per = periodoMes(c);
+  const pct = l.percentual;
+  return (
+    <div className="dc-mes mb-3">
+      <div className="dc-mes__item">
+        <span className="dc-mes__rotulo">Chuva do mês{per ? ` (${per})` : ''}</span>
+        <span className="dc-mes__valor">{l.acumulado != null ? `${m(l.acumulado, 1)} mm` : '—'}</span>
+        <span className="dc-mes__nota">{l.acumulado == null ? 'ainda sem dia fechado no mês' : l.postos > 1 ? `média de ${l.postos} pluviômetros` : '1 pluviômetro'}</span>
+      </div>
+      <div className="dc-mes__item">
+        <span className="dc-mes__rotulo">Média histórica de {nm}</span>
+        <span className="dc-mes__valor">{l.historica != null ? `${m(l.historica, 1)} mm` : '—'}</span>
+        <span className="dc-mes__nota">{l.anos.length ? `${anosMedia(l.anos)} · ${l.anos.length} ${l.anos.length === 1 ? 'ano' : 'anos'}` : 'sem dado'}</span>
+      </div>
+      <div className="dc-mes__item">
+        <span className="dc-mes__rotulo">Da média histórica do mês</span>
+        <span className="dc-mes__valor">{pct != null ? `${m(pct, 0)}%` : '—'}</span>
+        {pct != null && (
+          <span className="dc-mes__barra" role="img" aria-label={`${m(pct, 0)}% da média histórica`}>
+            <span style={{ width: `${Math.min(100, pct)}%` }} />
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -153,6 +232,8 @@ const fmtArquivo = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Pau
  *   1. Resumo do estado e mapa das regionais da Defesa Civil, com os pontos
  *      monitorados na cor da situação e a contagem por regional.
  *   2. Os 15 municípios do estado com os maiores acumulados de chuva.
+ *   Na consulta por município e em cada UGRHI: chuva do mês até ontem e média
+ *   histórica do mês (banco da climatologia, sem consulta a API).
  *   3. Por UGRHI: mapa (limite, chuva acumulada acima de 10 mm e estações
  *      telemétricas, que vira imagem para o WhatsApp), as mensagens prontas
  *      para copiar e as tabelas dos pontos e da chuva acumulada por posto.
@@ -220,12 +301,22 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
     ? (municipios.find((c) => chaveMunicipio(c) === chavePedido) ?? (parecidos.length === 1 ? parecidos[0]! : null))
     : null;
 
-  const [blocos, chuvaMunicipios, chuva, chuvaMun] = await Promise.all([
+  const [blocos, chuvaMunicipios, chuva, chuvaMun, mesUgrhis, mesMunicipios] = await Promise.all([
     Promise.all(mostrar.map(async (u) => ({ u, lista: porUgrhi.get(u) ?? [], mapa: await mapaUgrhi(u, horas) }))),
     chuvaPorMunicipio(horas, ugrhiEscolhida),
     chuvaEstado(horas),
     municipio ? chuvaMunicipio(municipio) : null,
+    // chuva do mês e média histórica: só o banco da climatologia (sem API), 30 min no cache
+    chuvaDoMesAtual('ugrhi'),
+    municipio ? Promise.all([chuvaDoMesAtual('municipio'), municipiosPorNome()]) : null,
   ]);
+  const mesDaUgrhi = (u: number): ChuvaDoMes => ({ ano: mesUgrhis.ano, mes: mesUgrhis.mes, linha: mesUgrhis.linhas.get(u) ?? null });
+  const mesMun: ChuvaDoMes | null = (() => {
+    if (!municipio || !mesMunicipios) return null;
+    const [mesAtual, nomes] = mesMunicipios;
+    const cod = nomes.find((x) => chaveMunicipio(x.nome) === chaveMunicipio(municipio))?.codIbge;
+    return { ano: mesAtual.ano, mes: mesAtual.mes, linha: cod === undefined ? null : (mesAtual.linhas.get(cod) ?? null) };
+  })();
   const riosMun = municipio ? postos.filter((p) => chaveMunicipio(p.cidade) === chaveMunicipio(municipio)) : [];
   const ugrhisMun = chuvaMun
     ? [...new Set([...chuvaMun.postos.map((c) => c.u), ...riosMun.map((p) => p.ugrhi)])].filter((u) => u).sort((a, b) => a - b).map(nomeUgrhi).join(' · ')
@@ -245,14 +336,15 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
   if (pedido) parametros.set('municipio', municipio ?? pedido);
   parametros.set('atualizar', '1');
 
-  // Índice da página (atalhos para as seções)
-  const indice: [string, string, string][] = [
-    ['#municipio', 'bi-geo-alt', 'Consulta por município'],
-    ['#fora-do-normal', 'bi-exclamation-diamond', 'Pontos fora do normal'],
-    ...(ugrhiEscolhida === null ? ([['#zap-estado-secao', 'bi-whatsapp', 'Mensagem do estado']] as [string, string, string][]) : []),
-    ['#chuva', 'bi-cloud-rain-heavy', 'Chuva acumulada'],
-    ['#regionais', 'bi-shield-shaded', 'Regionais'],
-    ['#por-ugrhi', 'bi-water', 'Situação por UGRHI'],
+  // Índice da página (atalhos para as seções), cada um com a sua cor (acesso.css, .dc-indice__botao--*)
+  type Atalho = { href: string; icone: string; rotulo: string; cor: string; qtd?: number };
+  const indice: Atalho[] = [
+    { href: '#municipio', icone: 'bi-geo-alt', rotulo: 'Consulta por município', cor: 'municipio' },
+    { href: '#fora-do-normal', icone: 'bi-exclamation-diamond', rotulo: 'Pontos fora do normal', cor: 'fora', qtd: foraDoNormal },
+    ...(ugrhiEscolhida === null ? [{ href: '#zap-estado-secao', icone: 'bi-whatsapp', rotulo: 'Mensagem do estado', cor: 'zap' }] : []),
+    { href: '#chuva', icone: 'bi-cloud-rain-heavy', rotulo: 'Chuva acumulada', cor: 'chuva' },
+    { href: '#regionais', icone: 'bi-shield-shaded', rotulo: 'Regionais', cor: 'regionais' },
+    { href: '#por-ugrhi', icone: 'bi-water', rotulo: 'Situação por UGRHI', cor: 'ugrhi' },
   ];
 
   return (
@@ -341,9 +433,10 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
       </form>
 
       <nav className="dc-indice mb-3" aria-label="Seções da página">
-        {indice.map(([href, icone, rotulo]) => (
-          <a key={href} href={href} className="btn btn-sm btn-outline-secondary">
-            <i className={`bi ${icone}`} /> {rotulo}
+        {indice.map((a) => (
+          <a key={a.href} href={a.href} className={`dc-indice__botao dc-indice__botao--${a.cor}`}>
+            <i className={`bi ${a.icone}`} aria-hidden /> {a.rotulo}
+            {a.qtd !== undefined && <span className="dc-indice__qtd">{a.qtd}</span>}
           </a>
         ))}
       </nav>
@@ -351,7 +444,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
       <section className="acesso-card mb-4" id="municipio">
         <h2 className="acesso-card__titulo">
           <i className="bi bi-geo-alt" /> Consulta por município{' '}
-          <span className="fw-normal text-secondary small">(chuva acumulada de 1 h a 72 h e nível dos pontos monitorados)</span>
+          <span className="fw-normal text-secondary small">(chuva acumulada de 1 h a 72 h, chuva do mês e média histórica, e nível dos pontos monitorados)</span>
         </h2>
         <form className="row g-2 align-items-end mb-3" method="get" action="/acesso/defesa_civil#municipio">
           <div className="col-md-6 col-lg-5">
@@ -446,6 +539,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                 );
               })}
             </div>
+            {mesMun && <ChuvaMes c={mesMun} onde="o município" />}
 
             <div className="row g-3">
               <div className="col-xl-6">
@@ -466,23 +560,11 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                     <label className="form-label small text-secondary" htmlFor="zap-mun">
                       Mensagem com ícones; *negrito* aparece em negrito no WhatsApp.
                     </label>
-                    <textarea
-                      className="form-control dc-texto dc-zap"
+                    <MensagemZap
+                      key={`${municipio}-${situacao.gerado_em}`}
                       id="zap-mun"
-                      rows={Math.min(26, 18 + 2 * riosMun.length)}
-                      defaultValue={textoWhatsappMunicipio(municipio, ugrhisMun, chuvaMun, riosMun, situacao.gerado_em, tipo)}
+                      texto={textoWhatsappMunicipio(municipio, ugrhisMun, chuvaMun, riosMun, situacao.gerado_em, tipo, mesMun && temChuvaMes(mesMun) ? mesMun : undefined)}
                     />
-                    <div className="mt-2">
-                      <button type="button" className="btn btn-sm btn-success" data-copiar="zap-mun">
-                        <i className="bi bi-clipboard" /> Copiar mensagem
-                      </button>{' '}
-                      <button type="button" className="btn btn-sm btn-outline-success" data-whatsapp="zap-mun">
-                        <i className="bi bi-whatsapp" /> Abrir no WhatsApp
-                      </button>
-                      <span className="small text-success ms-2" data-copiado-de="zap-mun" hidden>
-                        Copiado!
-                      </span>
-                    </div>
                   </div>
                   <div className="tab-pane fade" id="aba-texto-mun" role="tabpanel">
                     <p className="small text-secondary mb-2">Texto corrido, para e-mail ou ofício. Clique para corrigir; ao copiar, o negrito vai junto.</p>
@@ -490,7 +572,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                       key={`${municipio}-${situacao.gerado_em}`}
                       titulo={`Chuva acumulada e situação dos ${TITULO_TIPO[tipo].toLocaleLowerCase('pt-BR')} — ${municipio}`}
                       quando={`Dados de ${quando}`}
-                      texto={textoMunicipio(municipio, chuvaMun, riosMun)}
+                      texto={textoMunicipio(municipio, chuvaMun, riosMun, mesMun ?? undefined)}
                     />
                   </div>
                 </div>
@@ -505,10 +587,17 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                     <table className="table table-sm align-middle mb-0 dc-tabela">
                       <thead>
                         <tr>
-                          <th>Posto</th>
+                          <th rowSpan={2}>Posto</th>
                           {HORAS_MUNICIPIO.map((h) => (
                             <th key={h} className="text-end">
                               {h} h
+                            </th>
+                          ))}
+                        </tr>
+                        <tr className="linha-unidades">
+                          {HORAS_MUNICIPIO.map((h) => (
+                            <th key={h} className="text-end">
+                              mm
                             </th>
                           ))}
                         </tr>
@@ -609,23 +698,12 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
               )
             </span>
           </h2>
-          <textarea
-            className="form-control dc-texto dc-zap"
+          <MensagemZap
+            key={`${situacao.gerado_em}-${tipo}-${todas}`}
             id="zap-estado"
-            rows={18}
-            defaultValue={textoWhatsappEstado(postos, situacao.gerado_em, tipo, todas)}
+            partes={partesWhatsappEstado(postos, situacao.gerado_em, tipo, todas)}
+            padrao={todas ? ORDEM : FORA_DO_NORMAL}
           />
-          <div className="mt-2">
-            <button type="button" className="btn btn-sm btn-success" data-copiar="zap-estado">
-              <i className="bi bi-clipboard" /> Copiar mensagem
-            </button>{' '}
-            <button type="button" className="btn btn-sm btn-outline-success" data-whatsapp="zap-estado">
-              <i className="bi bi-whatsapp" /> Abrir no WhatsApp
-            </button>
-            <span className="small text-success ms-2" data-copiado-de="zap-estado" hidden>
-              Copiado!
-            </span>
-          </div>
           <p className="small text-secondary mt-2 mb-0">
             Mensagem longa: se o WhatsApp não abrir com o texto completo, use &quot;Copiar mensagem&quot; e cole na conversa.
           </p>
@@ -642,19 +720,19 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
         {(chuva.falhou || chuvaMunicipios.falhou) && (
           <div className="alert alert-warning py-2 small">O SIBH não respondeu agora; a chuva usa a última cópia disponível do acumulado.</div>
         )}
-        <details className="dc-detalhes" open>
-          <summary>
-            Postos com chuva acima de {m(LIMITE_CHUVA_MM, 0)} mm, do maior para o menor volume ({acimaLimite.length})
-          </summary>
+        <Lista titulo={`Postos com chuva acima de ${m(LIMITE_CHUVA_MM, 0)} mm, do maior para o menor volume (${acimaLimite.length})`}>
           {acimaLimite.length ? (
             <div className="table-responsive">
               <table className="table table-sm align-middle mb-0 dc-tabela">
                 <thead>
                   <tr>
-                    <th>UGRHI</th>
-                    <th>Posto</th>
-                    <th>Município</th>
-                    <th className="text-end">Chuva (mm)</th>
+                    <th rowSpan={2}>UGRHI</th>
+                    <th rowSpan={2}>Posto</th>
+                    <th rowSpan={2}>Município</th>
+                    <th className="text-end">Chuva</th>
+                  </tr>
+                  <tr className="linha-unidades">
+                    <th className="text-end">mm</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -678,20 +756,24 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
               Nenhum posto com chuva acima de {m(LIMITE_CHUVA_MM, 0)} mm nas últimas {HORAS_CHUVA[horas]}.
             </p>
           )}
-        </details>
-        <details className="dc-detalhes">
-          <summary>Municípios com os maiores acumulados ({chuvaMunicipios.municipios.length})</summary>
+        </Lista>
+        <Lista titulo={`Municípios com os maiores acumulados (${chuvaMunicipios.municipios.length})`}>
           {chuvaMunicipios.municipios.length ? (
             <div className="table-responsive">
               <table className="table table-sm align-middle mb-0 dc-tabela">
                 <thead>
                   <tr>
-                    <th className="text-end">#</th>
-                    <th>Município</th>
-                    <th>Regional</th>
-                    <th>UGRHI</th>
-                    <th className="text-end">Chuva (mm)</th>
-                    <th>Posto com o maior acumulado</th>
+                    <th rowSpan={2} className="text-end">
+                      #
+                    </th>
+                    <th rowSpan={2}>Município</th>
+                    <th rowSpan={2}>Regional</th>
+                    <th rowSpan={2}>UGRHI</th>
+                    <th className="text-end">Chuva</th>
+                    <th rowSpan={2}>Posto com o maior acumulado</th>
+                  </tr>
+                  <tr className="linha-unidades">
+                    <th className="text-end">mm</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -715,7 +797,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
             </p>
           )}
           <p className="small text-secondary mt-2 mb-0">O acumulado do município é o do pluviômetro que mais registrou chuva nele.</p>
-        </details>
+        </Lista>
       </section>
 
       <section className="acesso-card mb-4" id="regionais">
@@ -799,6 +881,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
 
       {blocos.map(({ u, lista, mapa }) => {
         const fora = lista.filter((p) => p.situacao !== 'normal');
+        const mesU = mesDaUgrhi(u);
         const limite = limiteUgrhi(u);
         const nFlu = mapa.estacoes.filter((e) => e.t === 'flu').length;
         const cfgMapa = {
@@ -811,14 +894,15 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
           arquivo: `mapa_ugrhi${u}_${fmtArquivo.format(geradoEm).replace(/[-:]/g, '').replace(' ', '_')}`,
           mensagem: `zap-${u}`,
         };
-        const tabelas: [string, Posto[], boolean][] = [];
-        if (fora.length) tabelas.push(['Pontos fora do normal', fora, true]);
-        if (lista.length) tabelas.push([`Todos os ${lista.length} pontos monitorados`, lista, false]);
+        // Listas fechadas: abrem ao clicar no título.
+        const tabelas: [string, Posto[]][] = [];
+        if (fora.length) tabelas.push([`Pontos fora do normal (${fora.length})`, fora]);
+        if (lista.length) tabelas.push([`Todos os ${lista.length} pontos monitorados`, lista]);
         // Chuva acumulada no período escolhido, do maior para o menor.
         const periodoChuva = `nas últimas ${HORAS_CHUVA[horas]}`;
-        const tabelasChuva: [string, PontoChuva[], boolean][] = [];
-        if (mapa.chuva.length) tabelasChuva.push([`Chuva acima de ${m(LIMITE_CHUVA_MM, 0)} mm ${periodoChuva} — ${mapa.chuva.length} ${mapa.chuva.length === 1 ? 'posto' : 'postos'}`, mapa.chuva, true]);
-        if (mapa.chuva_todos.length) tabelasChuva.push([`Chuva ${periodoChuva} — ${mapa.chuva_todos.length === 1 ? 'o único posto pluviométrico' : `todos os ${mapa.chuva_todos.length} postos pluviométricos`} com leitura`, mapa.chuva_todos, false]);
+        const tabelasChuva: [string, PontoChuva[]][] = [];
+        if (mapa.chuva.length) tabelasChuva.push([`Chuva acima de ${m(LIMITE_CHUVA_MM, 0)} mm ${periodoChuva} — ${mapa.chuva.length} ${mapa.chuva.length === 1 ? 'posto' : 'postos'}`, mapa.chuva]);
+        if (mapa.chuva_todos.length) tabelasChuva.push([`Chuva ${periodoChuva} — ${mapa.chuva_todos.length === 1 ? 'o único posto pluviométrico' : `todos os ${mapa.chuva_todos.length} postos pluviométricos`} com leitura`, mapa.chuva_todos]);
 
         return (
           <section key={u} className={`acesso-card mb-3 dc-ugrhi dc-ugrhi--${pior(lista)}`}>
@@ -835,6 +919,8 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                 })}
               </div>
             </div>
+
+            <ChuvaMes c={mesU} onde="a UGRHI" />
 
             <div className="row g-3 mb-3">
               {limite && (
@@ -891,23 +977,18 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                     <label className="form-label small text-secondary" htmlFor={`zap-${u}`}>
                       Mensagem com ícones; *negrito* aparece em negrito no WhatsApp.
                     </label>
-                    <textarea
-                      className="form-control dc-texto dc-zap"
+                    <MensagemZap
+                      key={`${situacao.gerado_em}-${tipo}-${horas}`}
                       id={`zap-${u}`}
-                      rows={Math.min(22, 14 + 3 * fora.length)}
-                      defaultValue={textoWhatsapp(lista, nomeUgrhi(u), situacao.gerado_em, textoChuvaWhatsapp(mapa.chuva, horas), tipo)}
+                      partes={partesWhatsapp(
+                        lista,
+                        nomeUgrhi(u),
+                        situacao.gerado_em,
+                        [textoChuvaWhatsapp(mapa.chuva, horas), ...(temChuvaMes(mesU) ? [textoChuvaMesWhatsapp(mesU)] : [])].join('\n\n'),
+                        tipo,
+                      )}
+                      padrao={FORA_DO_NORMAL}
                     />
-                    <div className="mt-2">
-                      <button type="button" className="btn btn-sm btn-success" data-copiar={`zap-${u}`}>
-                        <i className="bi bi-clipboard" /> Copiar mensagem
-                      </button>{' '}
-                      <button type="button" className="btn btn-sm btn-outline-success" data-whatsapp={`zap-${u}`}>
-                        <i className="bi bi-whatsapp" /> Abrir no WhatsApp
-                      </button>
-                      <span className="small text-success ms-2" data-copiado-de={`zap-${u}`} hidden>
-                        Copiado!
-                      </span>
-                    </div>
                   </div>
                   <div className="tab-pane fade" id={`aba-texto-${u}`} role="tabpanel">
                     <p className="small text-secondary mb-2">
@@ -917,31 +998,32 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                       key={situacao.gerado_em}
                       titulo={`Situação dos ${TITULO_TIPO[tipo].toLocaleLowerCase('pt-BR')} — ${nomeUgrhi(u)}`}
                       quando={`Dados de ${quando}`}
-                      texto={texto(lista, (t) => `**${t}**`)}
+                      texto={[texto(lista, (t) => `**${t}**`), textoChuvaMes(mesU, 'na UGRHI')].filter(Boolean).join('\n\n')}
                     />
                   </div>
                 </div>
               </div>
             </div>
 
-            {tabelas.map(([titulo, linhas, aberta]) => (
-              <details key={titulo} className="dc-detalhes" open={aberta}>
-                <summary>{titulo}</summary>
+            {tabelas.map(([titulo, linhas]) => (
+              <Lista key={titulo} titulo={titulo}>
                 <TabelaPontos linhas={linhas} regional={nomeRegional} />
-              </details>
+              </Lista>
             ))}
 
-            {tabelasChuva.map(([titulo, linhas, aberta]) => (
-              <details key={titulo} className="dc-detalhes" open={aberta}>
-                <summary>{titulo}</summary>
+            {tabelasChuva.map(([titulo, linhas]) => (
+              <Lista key={titulo} titulo={titulo}>
                 <div className="table-responsive">
                   <table className="table table-sm align-middle mb-0 dc-tabela">
                     <thead>
                       <tr>
-                        <th>Posto</th>
-                        <th>Município</th>
-                        <th>Regional</th>
-                        <th className="text-end">Chuva (mm)</th>
+                        <th rowSpan={2}>Posto</th>
+                        <th rowSpan={2}>Município</th>
+                        <th rowSpan={2}>Regional</th>
+                        <th className="text-end">Chuva</th>
+                      </tr>
+                      <tr className="linha-unidades">
+                        <th className="text-end">mm</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -958,7 +1040,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
                     </tbody>
                   </table>
                 </div>
-              </details>
+              </Lista>
             ))}
           </section>
         );
@@ -969,7 +1051,8 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
         com a de cerca de 1 h antes. Postos que não passaram de nenhuma cota mostram a média da última hora.
       </p>
 
-      <ScriptsLegado scripts={['/acesso/js/defesa-civil.js', '/acesso/vendor/leaflet/leaflet.js', '/acesso/js/defesa-civil-mapa.js']} />
+      {/* "Copiar" e "Abrir no WhatsApp" agora ficam no MensagemZap; o mapa ainda é o script do Leaflet */}
+      <ScriptsLegado scripts={['/acesso/vendor/leaflet/leaflet.js', '/acesso/js/defesa-civil-mapa.js']} />
     </>
   );
 }

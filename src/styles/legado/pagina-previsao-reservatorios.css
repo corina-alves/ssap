@@ -48,3 +48,5 @@
 
 .prevrsv-tabela th:first-child, .prevrsv-tabela td:first-child { text-align: left; }
 .prevrsv-tabela th, .prevrsv-tabela td { text-align: right; white-space: nowrap; }
+/* linha das unidades: alinhada como os números (o primeiro th dela não é o da coluna Sistema) */
+.prevrsv-tabela thead tr.linha-unidades th { text-align: right; }

@@ -5,6 +5,8 @@ import { Principal, Secao } from '@/components/site/layout';
 import { CENTROIDES_SISTEMAS } from '@/lib/integracoes/openmeteo';
 
 export const COLUNAS = ['Sistema', 'Hoje', '48 h', '72 h', '7 dias'];
+/** Unidade de cada coluna (linha de baixo do cabeçalho). */
+export const UNIDADES = ['', 'mm', 'mm', 'mm', 'mm'];
 const CARTOES = [
   { rot: 'Chuva hoje (média)', ico: 'bi-cloud-rain', cls: 'card-primary' },
   { rot: 'Acumulado 48 h (média)', ico: 'bi-cloud-drizzle', cls: 'card-primary' },
@@ -42,7 +44,7 @@ export const ESQUELETOS: Blocos = {
   ),
   mapa: <EsqueletoGrafico altura={460} rotulo="Carregando o mapa…" />,
   evolucao: <EsqueletoGrafico className="prevrsv-grafico-wrap" altura="auto" />,
-  tabela: <EsqueletoTabela colunas={COLUNAS} linhas={CENTROIDES_SISTEMAS.length} className="table table-striped prevrsv-tabela" />,
+  tabela: <EsqueletoTabela colunas={COLUNAS} unidades={UNIDADES} linhas={CENTROIDES_SISTEMAS.length} className="table table-striped prevrsv-tabela" />,
 };
 
 /** Seções da página; cada bloco de dados entra no seu lugar. */

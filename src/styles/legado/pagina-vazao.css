@@ -25,3 +25,5 @@
 .vzo-tabela { width: 100%; }
 .vzo-tabela th, .vzo-tabela td { text-align: center; vertical-align: middle; font-size: .84rem; }
 .vzo-tabela th:first-child, .vzo-tabela td:first-child { text-align: left; }
+/* linha das unidades: alinhada como os números (o primeiro th dela não é o da coluna Sistema) */
+.vzo-tabela thead tr.linha-unidades th { text-align: center; }

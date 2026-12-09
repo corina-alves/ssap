@@ -117,6 +117,18 @@ export async function painelReservatorios(dataRef = hojeSp()): Promise<Dado<Pain
     });
   }
   const produtores = sistemas.filter((s) => s.id !== ID_SIM);
+  // Chuva do SIM: a SABESP não manda; vai a mesma conta da página de Precipitação
+  // (chuvasSistemas): média simples dos produtores, cada um com uma casa decimal.
+  const sim = sistemas.find((s) => s.id === ID_SIM);
+  if (sim) {
+    const media1 = (f: (s: LinhaSistema) => number | null) => {
+      const v = produtores.map(f).filter((x): x is number => x !== null).map((x) => arred(x, 1));
+      return v.length ? arred(v.reduce((a, b) => a + b, 0) / v.length, 1) : null;
+    };
+    sim.chuvaDia = media1((s) => s.chuvaDia);
+    sim.chuvaMes = media1((s) => s.chuvaMes);
+    sim.chuvaMediaHistorica = media1((s) => s.chuvaMediaHistorica);
+  }
   const pontos = transp.ok ? transp.dados.pontos : [];
 
   return {

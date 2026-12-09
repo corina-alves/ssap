@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dataSumario, extrair, mediaSistemas, previsaoPorSistema, RESERVATORIOS, simCalculado, tabelaDescargas, ultimos7Dias } from '../src/lib/boletins-sala/sumario-hidrico';
+import { dataSumario, extrair, mediaSistemas, previsaoPorSistema, RESERVATORIOS, segundaDaSemana, simCalculado, tabelaDescargas, ultimos7Dias } from '../src/lib/boletins-sala/sumario-hidrico';
 import { hojeSp } from '../src/lib/integracoes/comum';
 import type { PrevisaoDiaria } from '../src/lib/integracoes/openmeteo';
 import type { SistemaSabesp } from '../src/lib/integracoes/sabesp';
@@ -64,4 +64,12 @@ test('descargas: último valor, média dos 7 últimos e total pela soma quando a
 test('data do sumário: só AAAA-MM-DD que não seja futura', () => {
   assert.equal(dataSumario('2026-01-15'), '2026-01-15');
   for (const ruim of [null, '', '15/01/2026', '2999-01-01', '2026-13-45', "2026-01-15' OR 1=1"]) assert.equal(dataSumario(ruim), hojeSp());
+});
+
+test('semana travada: qualquer dia da semana leva à segunda-feira dela', () => {
+  // 30/11/2026 e 07/12/2026 são segundas
+  for (const d of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-12', '2026-12-13']) assert.equal(segundaDaSemana(d), '2026-12-07', d);
+  assert.equal(segundaDaSemana('2026-12-06'), '2026-11-30'); // domingo ainda é a semana anterior
+  assert.equal(segundaDaSemana('2026-12-14'), '2026-12-14');
+  assert.equal(segundaDaSemana('2027-01-01'), '2026-12-28'); // virada do ano
 });

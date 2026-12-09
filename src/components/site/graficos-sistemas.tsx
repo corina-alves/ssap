@@ -31,24 +31,25 @@ export function GraficosSistemas({ d, tipo }: { d: Resumo; tipo: 'chuva' | 'vaza
   );
 }
 
-/** Tabela "Acompanhamento …" com as mesmas colunas do PHP. */
-export function TabelaSistemas({ d, classe, rotuloDia }: { d: Resumo; classe: string; rotuloDia: string }) {
+/** Unidade dos valores e nome da última coluna: na chuva, "Média climatológica"; na vazão, MLT. */
+const TIPOS = { chuva: { unidade: 'mm', percentual: 'Média climatológica' }, vazao: { unidade: 'm³/s', percentual: 'MLT' } } as const;
+
+/** Tabela "Acompanhamento …" com as mesmas colunas do PHP e, embaixo dos nomes, a linha das unidades. */
+export function TabelaSistemas({ d, classe, rotuloDia, tipo }: { d: Resumo; classe: string; rotuloDia: string; tipo: 'chuva' | 'vazao' }) {
   const linhas = [...d.produtores, ...(d.sim ? [d.sim] : [])];
+  const cols = colunas(Number(d.dataUsada.slice(0, 4)), rotuloDia, tipo, d.anosReferencia);
   return (
     <div className="table-responsive">
       <table className={`table table-striped ${classe}`}>
         <thead>
           <tr>
-            <th>Sistema</th>
-            <th>{rotuloDia}</th>
-            <th>Últimos 7 dias</th>
-            <th>Mês {d.dataUsada.slice(0, 4)}</th>
-            {d.anosReferencia.map((a) => (
-              <th key={a}>Mês {a}</th>
+            {cols.map(([c, u]) => (
+              <th key={c} rowSpan={u ? undefined : 2}>
+                {c}
+              </th>
             ))}
-            <th>Média histórica</th>
-            <th>MLT (%)</th>
           </tr>
+          <tr className="linha-unidades">{cols.map(([c, u]) => (u ? <th key={c}>{u}</th> : null))}</tr>
         </thead>
         <tbody>
           {linhas.map((l) => (
@@ -70,9 +71,18 @@ export function TabelaSistemas({ d, classe, rotuloDia }: { d: Resumo; classe: st
   );
 }
 
-/** Colunas da tabela "Acompanhamento …" para um ano (as mesmas de TabelaSistemas). */
-function colunas(ano: number, rotuloDia: string): string[] {
-  return ['Sistema', rotuloDia, 'Últimos 7 dias', `Mês ${ano}`, ...anosDeReferencia(ano).map((a) => `Mês ${a}`), 'Média histórica', 'MLT (%)'];
+/** Colunas da tabela "Acompanhamento …" e a unidade de cada uma (as mesmas na tabela e no esqueleto). */
+function colunas(ano: number, rotuloDia: string, tipo: 'chuva' | 'vazao', anos = anosDeReferencia(ano)): [string, string][] {
+  const u = TIPOS[tipo].unidade;
+  return [
+    ['Sistema', ''],
+    [rotuloDia, u],
+    ['Últimos 7 dias', u],
+    [`Mês ${ano}`, u],
+    ...anos.map((a): [string, string] => [`Mês ${a}`, u]),
+    ['Média histórica', u],
+    [TIPOS[tipo].percentual, '%'],
+  ];
 }
 
 /** Lugar do gráfico enquanto a SABESP responde (mesma altura do gráfico). */
@@ -81,6 +91,7 @@ export function EsqueletoGraficosSistemas({ tipo }: { tipo: 'chuva' | 'vazao' })
 }
 
 /** Tabela com os cabeçalhos do ano pedido e as 8 linhas (7 sistemas + SIM) em esqueleto. */
-export function EsqueletoTabelaSistemas({ ano, classe, rotuloDia }: { ano: number; classe: string; rotuloDia: string }) {
-  return <EsqueletoTabela colunas={colunas(ano, rotuloDia)} linhas={8} className={`table table-striped ${classe}`} />;
+export function EsqueletoTabelaSistemas({ ano, classe, rotuloDia, tipo }: { ano: number; classe: string; rotuloDia: string; tipo: 'chuva' | 'vazao' }) {
+  const cols = colunas(ano, rotuloDia, tipo);
+  return <EsqueletoTabela colunas={cols.map(([c]) => c)} unidades={cols.map(([, u]) => u)} linhas={8} className={`table table-striped ${classe}`} />;
 }

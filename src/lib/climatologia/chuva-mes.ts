@@ -35,28 +35,43 @@ export type LinhaMes = {
   percentual: number | null;
 };
 
-export async function chuvaDoMes(escala: Escala, ano: number, mes: number): Promise<Map<number, LinhaMes>> {
+type Observado = { codigo: number; maxima: string; prefixo: string; nome: string | null; municipio: string | null; acumulado: string; postos: number; ate_dia: number | null };
+type Historica = { codigo: number; media: string; anos: number[] };
+
+/** Acumulado do mês em cada área (só as linhas do mês: rápido). */
+function observadoDoMes(escala: Escala, ano: number, mes: number): Promise<Observado[]> {
   const area = AREA[escala];
-  const [observado, historica] = await Promise.all([
-    query<{ codigo: number; maxima: string; prefixo: string; nome: string | null; municipio: string | null; acumulado: string; postos: number; ate_dia: number | null }>(
-      `SELECT DISTINCT ON (${area}) ${area} AS codigo, c.total AS maxima, p.prefixo, p.nome, p.municipio,
-              round(avg(c.total) OVER w, 1) AS acumulado, (count(*) OVER w)::int AS postos, max(c.ate_dia) OVER w AS ate_dia
-         FROM clima_chuva_mes c JOIN clima_postos p ON p.id = c.posto_id
-        WHERE c.ano = $1 AND c.mes = $2 AND c.valido_padrao AND c.total IS NOT NULL AND ${area} IS NOT NULL
-       WINDOW w AS (PARTITION BY ${area})
-        ORDER BY ${area}, c.total DESC, p.prefixo`,
-      [ano, mes],
-    ),
-    query<{ codigo: number; media: string; anos: number[] }>(
-      `SELECT codigo, round(avg(chuva), 1) AS media, array_agg(ano ORDER BY ano) AS anos
-         FROM (SELECT ${area} AS codigo, c.ano, avg(c.total) AS chuva
-                 FROM clima_chuva_mes c JOIN clima_postos p ON p.id = c.posto_id
-                WHERE c.mes = $1 AND c.ano BETWEEN $2 AND $3 AND c.ano <> $4 AND c.valido_padrao AND c.total IS NOT NULL AND c.ate_dia IS NULL AND ${area} IS NOT NULL
-                GROUP BY 1, 2) anual
-        GROUP BY codigo`,
-      [mes, INICIO_HISTORICO, anoAtual(), ano],
-    ),
-  ]);
+  return query<Observado>(
+    `SELECT DISTINCT ON (${area}) ${area} AS codigo, c.total AS maxima, p.prefixo, p.nome, p.municipio,
+            round(avg(c.total) OVER w, 1) AS acumulado, (count(*) OVER w)::int AS postos, max(c.ate_dia) OVER w AS ate_dia
+       FROM clima_chuva_mes c JOIN clima_postos p ON p.id = c.posto_id
+      WHERE c.ano = $1 AND c.mes = $2 AND c.valido_padrao AND c.total IS NOT NULL AND ${area} IS NOT NULL
+     WINDOW w AS (PARTITION BY ${area})
+      ORDER BY ${area}, c.total DESC, p.prefixo`,
+    [ano, mes],
+  );
+}
+
+/** Média histórica do mês em cada área (lê o mesmo mês de todos os anos: a parte pesada). */
+function historicaDoMes(escala: Escala, ano: number, mes: number): Promise<Historica[]> {
+  const area = AREA[escala];
+  return query<Historica>(
+    `SELECT codigo, round(avg(chuva), 1) AS media, array_agg(ano ORDER BY ano) AS anos
+       FROM (SELECT ${area} AS codigo, c.ano, avg(c.total) AS chuva
+               FROM clima_chuva_mes c JOIN clima_postos p ON p.id = c.posto_id
+              WHERE c.mes = $1 AND c.ano BETWEEN $2 AND $3 AND c.ano <> $4 AND c.valido_padrao AND c.total IS NOT NULL AND c.ate_dia IS NULL AND ${area} IS NOT NULL
+              GROUP BY 1, 2) anual
+      GROUP BY codigo`,
+    [mes, INICIO_HISTORICO, anoAtual(), ano],
+  );
+}
+
+export async function chuvaDoMes(escala: Escala, ano: number, mes: number): Promise<Map<number, LinhaMes>> {
+  const [observado, historica] = await Promise.all([observadoDoMes(escala, ano, mes), historicaDoMes(escala, ano, mes)]);
+  return juntarMes(observado, historica);
+}
+
+function juntarMes(observado: readonly Observado[], historica: readonly Historica[]): Map<number, LinhaMes> {
   const r = new Map<number, LinhaMes>();
   const linha = (codigo: number): LinhaMes => {
     let l = r.get(codigo);
@@ -101,4 +116,95 @@ export async function mesesDisponiveis(): Promise<{ recente: { ano: number; mes:
     anosComDado(),
   ]);
   return { recente: recente[0] ?? null, anos };
+}
+
+// ---------------------------------------------------------------------------
+// Defesa Civil: mês em andamento
+// ---------------------------------------------------------------------------
+
+/** Chuva do mês em andamento de cada área de uma escala (código da UGRHI ou IBGE → linha). */
+export type MesAtual = { ano: number; mes: number; linhas: Map<number, LinhaMes> };
+
+/**
+ * Chuva do mês em andamento (do dia 1 até o último dia fechado) e média histórica
+ * do mesmo mês, como na aba "Chuva do mês", para a tela da Defesa Civil. Só lê o
+ * banco, nunca uma API. Leve:
+ *  - o acumulado do mês lê só as linhas do mês e fica 30 min no cache;
+ *  - a média histórica (a consulta pesada, ~2 s com o banco frio) não muda até o
+ *    mês virar: é calculada uma vez por mês e fica guardada.
+ * Se o banco falhar ou a climatologia ainda não tiver carga, volta vazio e a tela
+ * mostra "sem dados"; vazio não fica guardado (tenta de novo depois de 1 min).
+ */
+const naoVazio = <T>(l: T[]) => (l.length ? l : null);
+
+/**
+ * Última carga ou cálculo concluído (scripts clima:*), 5 min no cache. Vai na
+ * chave das médias guardadas por muito tempo: depois de uma carga, são refeitas.
+ */
+async function ultimaExecucao(): Promise<string> {
+  const exec = await lembrar('climatologia', 'ultima-execucao', 5 * 60, async () => {
+    const [e] = await query<{ id: string | null }>("SELECT max(id)::text AS id FROM clima_execucoes WHERE situacao = 'concluida'");
+    return e?.id ?? '0';
+  }).catch(() => null);
+  return exec?.valor ?? '0';
+}
+
+export async function chuvaDoMesAtual(escala: Escala): Promise<MesAtual> {
+  const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  const [ano, mes] = hoje.split('-').map(Number) as [number, number];
+  const exec = await ultimaExecucao();
+  const [obs, hist] = await Promise.all([
+    lembrar('climatologia', `mes-atual:${escala}:${hoje}`, 30 * 60, async () => naoVazio(await observadoDoMes(escala, ano, mes)), { esperaFalhaSeg: 60 }).catch(() => null),
+    lembrar('climatologia', `media-historica:${escala}:${ano}-${mes}:${exec}`, 31 * 24 * 60 * 60, async () => naoVazio(await historicaDoMes(escala, ano, mes)), {
+      esperaFalhaSeg: 60,
+    }).catch(() => null),
+  ]);
+  return { ano, mes, linhas: juntarMes(obs?.valor ?? [], hist?.valor ?? []) };
+}
+
+/** Média histórica de cada mês (jan–dez) do estado (código 0) e de cada UGRHI, e os anos que entraram. */
+export type HistoricaMeses = { medias: Map<number, (number | null)[]>; anos: [number, number] | null };
+
+/**
+ * Média histórica dos 12 meses, como na aba "Chuva do mês" (média simples dos
+ * postos do mês em cada ano de INICIO_HISTORICO até hoje, depois a média dos
+ * anos; sem `anoAvaliado` e sem mês em andamento), para o estado inteiro
+ * (código 0: todos os postos de SP) e para cada UGRHI, numa consulta só. Para o
+ * relatório em PDF; 1 dia no cache (refeita depois de uma carga).
+ */
+export async function historicaPorMes(anoAvaliado: number): Promise<HistoricaMeses> {
+  type Linha = { ugrhi: number | null; mes: number; media: string; ini: number; fim: number };
+  const ler = async () =>
+    naoVazio(
+      await query<Linha>(
+        `SELECT ugrhi, mes, round(avg(chuva), 1) AS media, min(ano) AS ini, max(ano) AS fim
+           FROM (SELECT p.ugrhi, c.mes, c.ano, avg(c.total) AS chuva
+                   FROM clima_chuva_mes c JOIN clima_postos p ON p.id = c.posto_id
+                  WHERE c.ano BETWEEN $1 AND $2 AND c.ano <> $3 AND c.valido_padrao AND c.total IS NOT NULL AND c.ate_dia IS NULL AND p.ugrhi IS NOT NULL
+                  GROUP BY GROUPING SETS ((p.ugrhi, c.mes, c.ano), (c.mes, c.ano))) anual
+          GROUP BY ugrhi, mes`,
+        [INICIO_HISTORICO, anoAtual(), anoAvaliado],
+      ),
+    );
+  const l = await lembrar('climatologia', `historica-por-mes:${anoAvaliado}:${await ultimaExecucao()}`, 24 * 60 * 60, ler, { esperaFalhaSeg: 60 }).catch(() => null);
+  const medias = new Map<number, (number | null)[]>();
+  let anos: [number, number] | null = null;
+  for (const x of l?.valor ?? []) {
+    const codigo = x.ugrhi ?? 0; // sem UGRHI = a linha do estado inteiro (GROUPING SETS)
+    const v = medias.get(codigo) ?? Array<number | null>(12).fill(null);
+    v[x.mes - 1] = Number(x.media);
+    medias.set(codigo, v);
+    if (codigo === 0) anos = [Math.min(anos?.[0] ?? x.ini, x.ini), Math.max(anos?.[1] ?? x.fim, x.fim)];
+  }
+  return { medias, anos };
+}
+
+/** Código IBGE e nome de cada município dos postos (uma grafia por município), para achar o município pelo nome. 1 dia no cache. */
+export async function municipiosPorNome(): Promise<{ codIbge: number; nome: string }[]> {
+  const ler = async () => {
+    const r = await query<{ codIbge: number; nome: string }>('SELECT DISTINCT cod_ibge AS "codIbge", municipio AS nome FROM clima_postos WHERE cod_ibge IS NOT NULL AND municipio IS NOT NULL');
+    return r.length ? r : null; // vazio não fica guardado
+  };
+  const l = await lembrar('climatologia', 'municipios-por-nome', 24 * 60 * 60, ler, { esperaFalhaSeg: 60 }).catch(() => null);
+  return l?.valor ?? [];
 }

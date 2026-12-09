@@ -27,3 +27,5 @@
 .pcp-tabela thead .pcp-titulo th {
     background: var(--sp-blue); color: #fff; font-weight: 800;
 }
+/* linha das unidades: alinhada como os números (o primeiro th dela não é o da coluna Sistema) */
+.pcp-tabela thead tr.linha-unidades th { text-align: center; }

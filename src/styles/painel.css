@@ -220,6 +220,8 @@
   padding: 10px 12px; text-align: right; position: sticky; top: 0;
 }
 #pnlTabela thead th:first-child { text-align: left; }
+/* linha das unidades: embaixo dos nomes das colunas, sem ficar presa no topo */
+#pnlTabela thead tr.linha-unidades th { position: static; padding-top: 0; color: #cfd8e3; font-weight: 600; text-align: right; }
 #pnlTabela tbody td { padding: 9px 12px; text-align: right; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 #pnlTabela tbody td:first-child { text-align: left; font-weight: 700; color: #fff; }
 #pnlTabela tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .04); }

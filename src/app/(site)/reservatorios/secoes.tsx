@@ -25,8 +25,11 @@ export async function TransposicaoNoAno({ ate }: { ate: string }) {
           <table className="table table-sm table-striped rsv-tabela mb-0">
             <thead>
               <tr>
-                <th>Mês</th>
-                <th className="text-end">Vazão média bombeada (m³/s)</th>
+                <th rowSpan={2}>Mês</th>
+                <th className="text-end">Vazão média bombeada</th>
+              </tr>
+              <tr className="linha-unidades">
+                <th className="text-end">m³/s</th>
               </tr>
             </thead>
             <tbody>
@@ -122,7 +125,7 @@ export function EsqueletoTransposicao() {
         <h3 className="h6 mb-2">
           <i className="bi bi-bar-chart-line text-primary" /> Operação no ano atual
         </h3>
-        <EsqueletoTabela colunas={['Mês', 'Vazão média bombeada (m³/s)']} linhas={6} className="table table-sm table-striped rsv-tabela mb-0" />
+        <EsqueletoTabela colunas={['Mês', 'Vazão média bombeada']} unidades={['', 'm³/s']} linhas={6} className="table table-sm table-striped rsv-tabela mb-0" />
       </div>
       <div className="col-lg-4">
         <h3 className="h6 mb-2">

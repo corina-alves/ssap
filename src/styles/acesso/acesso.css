@@ -327,8 +327,33 @@ a.acesso-atalho:hover { border-color: var(--ac-azul); background: #f5f9fc; }
 .dc-ugrhi--alerta { border-left-color: #ff9f1a; }
 .dc-ugrhi--atencao { border-left-color: #ffd000; }
 .dc-texto { font-size: .92rem; line-height: 1.5; }
+/* Listas da Defesa Civil: começam fechadas; a barra do título abre e fecha ("Mostrar" / "Ocultar") */
 .dc-detalhes { margin-top: 8px; }
-.dc-detalhes > summary { cursor: pointer; font-weight: 700; font-size: .9rem; margin-bottom: 6px; }
+.dc-detalhes > summary {
+    display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; user-select: none;
+    padding: 7px 12px; border: 1px solid #d5e1ec; border-radius: 8px; background: #f4f8fc;
+    font-weight: 700; font-size: .9rem; color: #1b2733;
+}
+.dc-detalhes > summary::-webkit-details-marker { display: none; }
+.dc-detalhes > summary:hover { background: #e8f0f8; border-color: #b8cde0; }
+.dc-detalhes > summary:focus-visible { outline: 3px solid rgba(10, 70, 119, .3); outline-offset: 2px; }
+.dc-detalhes[open] > summary { margin-bottom: 8px; border-color: #b8cde0; }
+.dc-detalhes__seta { color: #0a4677; transition: transform .15s; }
+.dc-detalhes[open] > summary .dc-detalhes__seta { transform: rotate(90deg); }
+.dc-detalhes__titulo { flex: 1 1 auto; }
+.dc-detalhes__acao { margin-left: auto; }
+.dc-detalhes__acao::after { content: "Mostrar"; font-size: .78rem; font-weight: 600; color: #0a58ca; white-space: nowrap; }
+.dc-detalhes[open] > summary .dc-detalhes__acao::after,
+.dc-recolhivel[open] > summary .dc-detalhes__acao::after { content: "Ocultar"; }
+
+/* Defesa Civil — filtros da mensagem de WhatsApp (mesma cara dos selos da UGRHI) */
+.dc-filtro-zap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.dc-filtro-zap__rotulo { font-size: .78rem; font-weight: 700; color: #5b6b7b; }
+.dc-filtro-zap__botao { border: 1px solid transparent; line-height: 1.5; cursor: pointer; transition: box-shadow .15s, opacity .15s; }
+.dc-filtro-zap__botao:hover { box-shadow: 0 0 0 2px rgba(27, 39, 51, .18); }
+.dc-filtro-zap__botao:focus-visible { outline: 3px solid rgba(10, 70, 119, .35); outline-offset: 1px; }
+.dc-filtro-zap__botao.is-off { background: #fff; color: #6b7785; border-color: #c9d2db; }
+.dc-filtro-zap__nota { flex-basis: 100%; font-size: .75rem; color: #8a5a00; }
 .dc-tabela { font-size: .82rem; }
 /* Caixa da mensagem de WhatsApp com cara de conversa */
 .dc-zap { background: #e7f8e0; border-color: #b9e3a8; font-family: var(--fonte), "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; white-space: pre-wrap; }
@@ -391,6 +416,23 @@ a.acesso-atalho:hover { border-color: var(--ac-azul); background: #f5f9fc; }
 .dc-regionais { max-height: 540px; overflow-y: auto; }
 .dc-regionais thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
 .dc-indice { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Atalhos do índice, uma cor para cada seção */
+.dc-indice a.dc-indice__botao {
+    --cor: #0a4677; display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px;
+    background: var(--cor); color: #fff; font-size: .85rem; font-weight: 600; line-height: 1.3; text-decoration: none;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .15); transition: filter .15s, transform .15s, box-shadow .15s;
+}
+.dc-indice a.dc-indice__botao:hover { color: #fff; filter: brightness(.88); transform: translateY(-1px); box-shadow: 0 3px 8px rgba(0, 0, 0, .18); }
+.dc-indice a.dc-indice__botao:focus-visible { outline: 3px solid rgba(10, 70, 119, .4); outline-offset: 2px; }
+.dc-indice a.dc-indice__botao i { color: inherit; }
+.dc-indice__qtd { min-width: 22px; padding: 0 7px; border-radius: 999px; background: rgba(255, 255, 255, .25); font-size: .75rem; font-weight: 800; text-align: center; }
+.dc-indice a.dc-indice__botao--municipio { --cor: #0a58ca; }
+.dc-indice a.dc-indice__botao--fora { --cor: #c2410c; }
+.dc-indice a.dc-indice__botao--zap { --cor: #1a7f37; }
+.dc-indice a.dc-indice__botao--chuva { --cor: #0e7490; }
+.dc-indice a.dc-indice__botao--regionais { --cor: #7a2e8e; }
+.dc-indice a.dc-indice__botao--ugrhi { --cor: #0a4677; }
+@media (prefers-reduced-motion: reduce) { .dc-indice a.dc-indice__botao { transition: none; } .dc-indice a.dc-indice__botao:hover { transform: none; } }
 #municipio, #fora-do-normal, #zap-estado-secao, #chuva, #regionais, #por-ugrhi { scroll-margin-top: 80px; }
 .dc-chuva-janela { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 1px solid var(--ac-borda, #dbe2e8); border-radius: 8px; background: #f4f8fc; line-height: 1.15; }
 .dc-chuva-janela__rotulo { font-size: .75rem; font-weight: 700; color: #5b6b7b; }
@@ -399,6 +441,15 @@ a.acesso-atalho:hover { border-color: var(--ac-azul); background: #f5f9fc; }
 .dc-chuva-janela--alta { background: #e3ecff; border-color: #6c8fe0; }
 .dc-chuva-janela__max { font-size: .7rem; font-weight: 700; color: #1b2733; margin-top: 2px; }
 .dc-tabela__media th { background: #e3ecff; }
+/* Chuva do mês, média histórica e % da média (climatologia) — município e UGRHI */
+.dc-mes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dc-mes__item { display: flex; flex-direction: column; padding: 8px 12px; border: 1px solid var(--ac-borda, #dbe2e8); border-radius: 8px; background: #f4f8fc; line-height: 1.2; }
+.dc-mes__rotulo { font-size: .75rem; font-weight: 700; color: #5b6b7b; }
+.dc-mes__valor { font-size: 1.3rem; font-weight: 800; color: #002f9e; margin: 2px 0; }
+.dc-mes__nota { font-size: .72rem; color: #5b6b7b; }
+.dc-mes__barra { display: block; height: 6px; border-radius: 3px; background: #dbe6f3; overflow: hidden; margin-top: 4px; }
+.dc-mes__barra > span { display: block; height: 100%; border-radius: 3px; background: #2370cd; }
+@media (max-width: 575.98px) { .dc-mes { grid-template-columns: 1fr; } }
 .dc-abas .nav-link { font-size: .88rem; font-weight: 600; padding: .4rem .8rem; }
 .dc-abas__conteudo { border: 1px solid var(--bs-border-color, #dee2e6); border-top: 0; border-radius: 0 0 8px 8px; padding: 12px; }
 .dc-reg-ugrhi {
@@ -439,3 +490,4 @@ a.acesso-atalho:hover { border-color: var(--ac-azul); background: #f5f9fc; }
 .dc-recolhivel__seta { transition: transform .15s; }
 .dc-recolhivel:not([open]) .dc-recolhivel__seta { transform: rotate(-90deg); }
 .dc-recolhivel:not([open]) > .dc-recolhivel__titulo { margin-bottom: 0; }
+.dc-recolhivel__titulo:focus-visible { outline: 3px solid rgba(10, 70, 119, .3); outline-offset: 4px; border-radius: 4px; }

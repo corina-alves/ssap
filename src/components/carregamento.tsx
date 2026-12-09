@@ -19,17 +19,24 @@ export function EsqueletoGrafico({ altura = 320, className = '', rotulo = 'Carre
   return <div className={`esq esq-grafico ${className}`} style={altura === 'auto' ? undefined : { height: altura }} role="status" aria-label={rotulo} />;
 }
 
-/** Tabela com os cabeçalhos de verdade e as linhas em esqueleto. */
-export function EsqueletoTabela({ colunas, linhas = 6, className = 'table' }: { colunas: string[]; linhas?: number; className?: string }) {
+/** Tabela com os cabeçalhos de verdade (e a linha das unidades, se houver) e as linhas em esqueleto. */
+export function EsqueletoTabela({ colunas, unidades, linhas = 6, className = 'table' }: { colunas: string[]; unidades?: string[]; linhas?: number; className?: string }) {
   return (
     <div className="table-responsive" role="status" aria-label="Carregando tabela…">
       <table className={className}>
         <thead>
           <tr>
             {colunas.map((c, i) => (
-              <th key={i}>{c}</th>
+              <th key={i} rowSpan={unidades && !unidades[i] ? 2 : undefined}>
+                {c}
+              </th>
             ))}
           </tr>
+          {unidades && (
+            <tr className="linha-unidades">
+              {unidades.map((u, i) => (u ? <th key={i}>{u}</th> : null))}
+            </tr>
+          )}
         </thead>
         <tbody>
           {Array.from({ length: linhas }, (_, i) => (

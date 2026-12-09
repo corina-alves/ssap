@@ -47,19 +47,19 @@ export function Secoes({ d, ano }: { d: Resumo | null; ano: number }) {
         <Cartoes d={d} />
       </Secao>
 
-      <Secao titulo="Precipitação por sistema" subtitulo="Chuva do dia, acumulado em 7 dias, mês atual, anos de referência, média histórica e MLT." icone="bi-bar-chart">
+      <Secao titulo="Precipitação por sistema" subtitulo="Chuva do dia, acumulado em 7 dias, mês atual, anos de referência, média histórica e média climatológica." icone="bi-bar-chart">
         {d ? <GraficosSistemas d={d} tipo="chuva" /> : <EsqueletoGraficosSistemas tipo="chuva" />}
         <p className="small text-secondary mt-3 mb-0">
-          MLT: chuva acumulada no mês até a data em relação à média histórica do mês inteiro — no início do mês o percentual é
+          Média climatológica: chuva acumulada no mês até a data em relação à média histórica do mês inteiro — no início do mês o percentual é
           naturalmente baixo. SIM: média dos sete sistemas produtores.
         </p>
       </Secao>
 
-      <Secao titulo="Acompanhamento das precipitações nos sistemas produtores (mm)" icone="bi-table">
+      <Secao titulo="Acompanhamento das precipitações nos sistemas produtores" icone="bi-table">
         {d ? (
-          <TabelaSistemas d={d} classe="pcp-tabela" rotuloDia="Chuva do dia" />
+          <TabelaSistemas d={d} classe="pcp-tabela" rotuloDia="Chuva do dia" tipo="chuva" />
         ) : (
-          <EsqueletoTabelaSistemas ano={ano} classe="pcp-tabela" rotuloDia="Chuva do dia" />
+          <EsqueletoTabelaSistemas ano={ano} classe="pcp-tabela" rotuloDia="Chuva do dia" tipo="chuva" />
         )}
       </Secao>
     </>

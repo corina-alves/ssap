@@ -10,7 +10,7 @@ import { hojeSp, textoReserva } from '@/lib/integracoes/comum';
 import { Periodo, Secoes } from './painel';
 
 export const metadata: Metadata = {
-  title: 'Reservatórios RMSP',
+  title: 'Volume dos Sistemas Produtores',
   description:
     'Volume útil, precipitação, variação diária, comparação histórica e estágio do Protocolo de Escassez dos sistemas produtores da RMSP.',
 };

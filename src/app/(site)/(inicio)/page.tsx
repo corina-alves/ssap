@@ -129,6 +129,16 @@ const SETA_TENDENCIA = {
   estavel: { icone: 'bi-arrow-right', texto: 'estável' },
 } as const;
 
+/** Títulos das colunas de uma lista (o da direita fica em cima dos valores). */
+function Colunas({ esquerda, direita }: { esquerda: string; direita: string }) {
+  return (
+    <div className="sibh-colunas">
+      <span>{esquerda}</span>
+      <span>{direita}</span>
+    </div>
+  );
+}
+
 /** Cabeçalho da caixa de níveis (também no esqueleto). */
 function NiveisCabeca({ quando }: { quando: React.ReactNode }) {
   return (
@@ -175,6 +185,7 @@ async function NiveisRios() {
           );
         })}
       </ul>
+      {fora.length > 0 && <Colunas esquerda="Ponto" direita="Acima da cota" />}
       <ul className="sibh-top-list">
         {fora.length ? (
           fora.slice(0, MAX_PONTOS_NIVEL).map((p) => (
@@ -216,7 +227,7 @@ async function NiveisRios() {
             ·{' '}
           </>
         )}
-        {normais.toLocaleString('pt-BR')} de {s.postos.length.toLocaleString('pt-BR')} normais · valor = nível acima da cota
+        {normais.toLocaleString('pt-BR')} de {s.postos.length.toLocaleString('pt-BR')} normais
       </p>
     </div>
   );
@@ -234,6 +245,7 @@ function NiveisRiosEsqueleto() {
           </li>
         ))}
       </ul>
+      <Colunas esquerda="Ponto" direita="Acima da cota" />
       <ul className="sibh-top-list" aria-hidden>
         {Array.from({ length: MAX_PONTOS_NIVEL }, (_, i) => (
           <li key={i}>
@@ -333,6 +345,7 @@ async function ChuvaAgora() {
                 <i className="sibh-int--forte" title="25,1 a 50 mm" /> forte <i className="sibh-int--muito-forte" title="acima de 50 mm" /> muito forte
               </span>
             </div>
+            {c.maiores.length > 0 && <Colunas esquerda="Posto" direita="Volume" />}
             <ul className="sibh-top-list">
               {c.maiores.length ? (
                 c.maiores.map((p, i) => (

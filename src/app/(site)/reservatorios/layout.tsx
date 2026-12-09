@@ -10,8 +10,8 @@ export default function LayoutReservatorios({ children }: { children: ReactNode 
   return (
     <>
       <Hero
-        kicker="Sistemas Produtores"
-        titulo="Reservatórios da RMSP"
+        kicker="Reservatórios da RMSP"
+        titulo="Volume dos Sistemas Produtores"
         texto="Acompanhamento dos principais sistemas produtores da Região Metropolitana de São Paulo: volume útil, precipitação, variação diária, comparação histórica e enquadramento por estágios operacionais."
         icone="bi-water"
       />

@@ -70,10 +70,10 @@ export default async function Precipitacao({ searchParams }: { searchParams: Pro
           </div>
           <div className="col-md-4">
             <h3 className="h6">
-              <i className="bi bi-bar-chart-line text-primary" /> Média histórica e MLT
+              <i className="bi bi-bar-chart-line text-primary" /> Média histórica e média climatológica
             </h3>
             <p className="text-secondary mb-0">
-              A comparação com a média histórica (MLT) contribui para a análise da condição climatológica do mês em acompanhamento.
+              A comparação com a média histórica (média climatológica) contribui para a análise da condição climatológica do mês em acompanhamento.
             </p>
           </div>
         </div>

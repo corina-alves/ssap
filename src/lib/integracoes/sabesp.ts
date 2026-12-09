@@ -81,14 +81,19 @@ function normalizarSistemas(json: unknown, ymd: string): SistemaSabesp[] | null 
 
 /** Resumo de um dia. null = dia sem dados publicados (ou fonte fora e sem reserva). */
 export async function resumoDiario(ymd: string) {
-  return lembrar(
-    'sabesp',
-    `resumo:${ymd}`,
-    ttlPorData(ymd, TTL.operacional, TTL.historico),
-    async () => normalizarSistemas(await buscarJson(BASE + encodeURIComponent(ymd)), ymd),
-    // Dia sem publicação: tenta de novo em 10 min (a SABESP publica ao longo do dia).
-    { esperaFalhaSeg: 10 * 60 },
-  );
+  const buscar = async () => normalizarSistemas(await buscarJson(BASE + encodeURIComponent(ymd)), ymd);
+  // Dia sem publicação: tenta de novo em 10 min (a SABESP publica ao longo do dia).
+  const opcoes = { esperaFalhaSeg: 10 * 60 };
+  const r = await lembrar('sabesp', `resumo:${ymd}`, ttlPorData(ymd, TTL.operacional, TTL.historico), buscar, opcoes);
+  // Dia passado guardado pela metade (consultado de manhã, antes de a SABESP terminar de
+  // publicar): com o prazo de dia passado ficaria assim para sempre. Na semana seguinte,
+  // confere de novo a cada 30 min, numa chave à parte.
+  const hoje = hojeSp();
+  if (r && !diaCompleto(r.valor) && ymd < hoje && ymd >= somarDias(hoje, -7)) {
+    const conferido = await lembrar('sabesp', `resumo-conferido:${ymd}`, TTL.operacional, buscar, opcoes);
+    if (conferido && diaCompleto(conferido.valor)) return conferido;
+  }
+  return r;
 }
 
 /**

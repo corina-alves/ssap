@@ -26,3 +26,5 @@
 .out-loading{min-height:260px;display:flex;align-items:center;justify-content:center;color:var(--o-muted);font-size:.78rem}.out-loading .spinner-border{width:1.4rem;height:1.4rem;margin-right:8px;color:var(--o-azul)}
 @media(max-width:991px){.out-toolbar{align-items:flex-start;flex-direction:column}.out-chart{min-height:360px}}
 @media(max-width:767px){.out-date{width:100%}.out-date>div{flex:1}.out-date input{width:100%}}
+/* linha das unidades: sem maiúsculas (m³/s, não M³/S) e do tamanho do cabeçalho */
+.out-table thead tr.linha-unidades th{text-transform:none;font-size:.65rem;padding-top:0}

@@ -81,7 +81,7 @@ function Dif({ v }: { v: number | null }) {
   return (
     <td className={v >= 0 ? 'pnl-pos' : 'pnl-neg'}>
       {v >= 0 ? '+' : '−'}
-      {fmt(Math.abs(v), 1)} p.p.
+      {fmt(Math.abs(v), 1)}
     </td>
   );
 }
@@ -356,7 +356,20 @@ async function CartaoTransposicao({ data }: { data: string }) {
   );
 }
 
-const colunasTabela = (ano: number) => ['Sistema', 'Volume útil', `Dif. ${ano}`, 'Dif. dia', 'Estágio', 'Chuva do dia', 'Chuva do mês', 'Média hist. chuva', 'MLT chuva', 'Vazão do dia', 'MLT vazão'];
+/** Colunas da tabela e a unidade de cada uma (na linha de baixo do cabeçalho; nas células, só o número). */
+const colunasTabela = (ano: number): [string, string][] => [
+  ['Sistema', ''],
+  ['Volume útil', '%'],
+  [`Dif. ${ano}`, 'p.p.'],
+  ['Dif. dia', 'p.p.'],
+  ['Estágio', ''],
+  ['Chuva do dia', 'mm'],
+  ['Chuva do mês', 'mm'],
+  ['Média hist. chuva', 'mm'],
+  ['Média climat. chuva', '%'],
+  ['Vazão do dia', 'm³/s'],
+  ['MLT vazão', '%'],
+];
 
 function Tabela({ ano, children }: { ano: number; children: ReactNode }) {
   return (
@@ -364,9 +377,14 @@ function Tabela({ ano, children }: { ano: number; children: ReactNode }) {
       <table id="pnlTabela">
         <thead>
           <tr>
-            {colunasTabela(ano).map((c) => (
-              <th key={c}>{c}</th>
+            {colunasTabela(ano).map(([c, u]) => (
+              <th key={c} rowSpan={u ? undefined : 2}>
+                {c}
+              </th>
             ))}
+          </tr>
+          <tr className="linha-unidades">
+            {colunasTabela(ano).map(([c, u]) => (u ? <th key={c}>{u}</th> : null))}
           </tr>
         </thead>
         <tbody>{children}</tbody>
@@ -394,7 +412,7 @@ async function TabelaSistemas({ data }: { data: string }) {
           <tr key={s.id} className={ehSim ? 'pnl-sim' : undefined}>
             <td>{s.nome}</td>
             <td>
-              {fmt(s.volume, 1, '%')}
+              {fmt(s.volume, 1)}
               {s.fonte === 'ana' && <small className="pnl-fonte"> Dado: ANA</small>}
             </td>
             <Dif v={s.difAno} />
@@ -402,12 +420,12 @@ async function TabelaSistemas({ data }: { data: string }) {
             <td>
               <Estagio s={s} />
             </td>
-            <td>{fmt(ehSim ? c?.dia : (s.chuvaDia ?? c?.dia), 1, ' mm')}</td>
-            <td>{fmt(ehSim ? c?.mes : (s.chuvaMes ?? c?.mes), 1, ' mm')}</td>
-            <td>{fmt(ehSim ? c?.mediaHistorica : (s.chuvaMediaHistorica ?? c?.mediaHistorica), 1, ' mm')}</td>
-            <td>{fmt(c?.mlt, 0, '%')}</td>
-            <td>{fmt(z?.dia, 1, ' m³/s')}</td>
-            <td>{fmt(z?.mlt, 0, '%')}</td>
+            <td>{fmt(ehSim ? c?.dia : (s.chuvaDia ?? c?.dia), 1)}</td>
+            <td>{fmt(ehSim ? c?.mes : (s.chuvaMes ?? c?.mes), 1)}</td>
+            <td>{fmt(ehSim ? c?.mediaHistorica : (s.chuvaMediaHistorica ?? c?.mediaHistorica), 1)}</td>
+            <td>{fmt(c?.mlt, 0)}</td>
+            <td>{fmt(z?.dia, 1)}</td>
+            <td>{fmt(z?.mlt, 0)}</td>
           </tr>
         );
       })}

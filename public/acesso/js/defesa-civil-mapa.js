@@ -17,13 +17,14 @@
     var COR_SITUACAO = { extravasamento: '#d0021b', emergencia: '#b0009e', alerta: '#e67e00', atencao: '#c9a800', normal: '#2e9e4f' };
     var COR_FLU_SEM_COTA = '#5b6b7b';
     var ROTULO_SITUACAO = { extravasamento: 'Extravasamento', emergencia: 'Emergência', alerta: 'Alerta', atencao: 'Atenção', normal: 'Normal' };
-    // Classes de chuva (mm): [a partir de, cor, rótulo]
+    // Classes de chuva (mm): [a partir de, cor, rótulo]. Todas do mesmo tamanho: quanto mais
+    // chuva, mais forte o azul (um só tom, do claro ao escuro; a faixa mais clara ainda aparece no fundo).
     var CLASSES_CHUVA = [
-        [120, '#d81b60', 'acima de 120 mm'],
-        [80, '#8e24aa', '80 a 120 mm'],
-        [50, '#3949ab', '50 a 80 mm'],
-        [25, '#1e88e5', '25 a 50 mm'],
-        [10, '#4fc3f7', '10 a 25 mm']
+        [120, '#0e3d7e', 'acima de 120 mm'],
+        [80, '#1757ac', '80 a 120 mm'],
+        [50, '#2370cd', '50 a 80 mm'],
+        [25, '#338ced', '25 a 50 mm'],
+        [10, '#84b9f3', '10 a 25 mm']
     ];
     var MAX_ROTULOS = 15; // valores escritos ao lado dos maiores postos de chuva
     var mapas = {};
@@ -47,7 +48,7 @@
         for (var i = 0; i < CLASSES_CHUVA.length; i++) if (v >= CLASSES_CHUVA[i][0]) return CLASSES_CHUVA[i][1];
         return CLASSES_CHUVA[CLASSES_CHUVA.length - 1][1];
     }
-    function raioChuva(v) { return 6 + Math.min(12, v / 10); }
+    function raioChuva() { return 8; } // tamanho fixo: a quantidade de chuva vai na cor
     function corFlu(s) { return COR_SITUACAO[s] || COR_FLU_SEM_COTA; }
     function mm(v) { return numBR.format(v) + ' mm'; }
 
