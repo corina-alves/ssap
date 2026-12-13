@@ -13,7 +13,9 @@ import { Esqueleto } from '@/components/carregamento';
 import { FonteOpenMeteo } from '@/components/fonte-open-meteo';
 import { texto } from '@/components/paginacao';
 import { dataBr, dataHora, hora } from '@/lib/formato';
-import { SITUACOES, situacaoRios } from '@/lib/hidrologia/situacao-rios';
+import { FALHA_LEITURAS, SITUACOES, situacaoRios } from '@/lib/hidrologia/situacao-rios';
+import { mensagemTransicao } from '@/lib/hidrologia/transicoes';
+import { transicoesRecentes } from '@/lib/hidrologia/transicoes-registro';
 import { ESPERA_TELA_SEG } from '@/lib/integracoes/cache';
 import { hojeSp, textoReserva } from '@/lib/integracoes/comum';
 import { municipiosSP } from '@/lib/integracoes/ibge';
@@ -156,7 +158,7 @@ function NiveisCabeca({ quando }: { quando: React.ReactNode }) {
 async function NiveisRios() {
   const s = await situacaoRios(false, ESPERA_TELA_SEG);
   const geradoEm = new Date(s.gerado_em * 1000);
-  const velho = s.falhas.includes('medições da última hora');
+  const velho = s.falhas.includes(FALHA_LEITURAS);
   if (!s.postos.length) {
     return (
       <div className="sibh-top sibh-niveis">
@@ -335,6 +337,10 @@ async function ChuvaAgora() {
             <strong>{c.postosMonitorados.toLocaleString('pt-BR')}</strong>
             <span>leituras válidas recebidas do SIBH</span>
           </div>
+          {/* notificações da Defesa Civil: só leitura do banco, 1 min em memória (a mesma consulta da lista abaixo) */}
+          <Suspense fallback={<div className="sibh-skeleton" />}>
+            <CartaoMudancas />
+          </Suspense>
         </div>
         <div className="sibh-detail-grid">
           <div className="sibh-top">
@@ -375,12 +381,94 @@ async function ChuvaAgora() {
             <NiveisRios />
           </Suspense>
         </div>
+        {/* mudanças de estado (notificações da Defesa Civil): só leitura do banco, 1 min em memória */}
+        <Suspense fallback={null}>
+          <MudancasEstado />
+        </Suspense>
         <div className="sibh-updated">
           <i className="bi bi-clock me-1" />
           Atualizado em {dataHora(r.obtidoEm)}. Dados do SIBH atualizados a cada 10 minutos.
         </div>
       </div>
     </div>
+  );
+}
+
+/** Período e quantidade das mudanças de estado mostradas na página inicial. */
+const MUDANCAS_HORAS = 24;
+const MAX_MUDANCAS = 5;
+
+/**
+ * Mudanças de estado dos rios e piscinões monitorados (as notificações da Defesa
+ * Civil): agravamento em vermelho, recuo em verde, com a frase da notificação.
+ * Fica no card "Chuva Agora", abaixo da chuva e dos níveis.
+ */
+async function MudancasEstado() {
+  const { itens } = await transicoesRecentes(MUDANCAS_HORAS, MAX_MUDANCAS);
+  const agora = new Date();
+  return (
+    <div className="sibh-top hp-mudancas" id="hp-mudancas" role="region" aria-labelledby="hp-mudancas-titulo">
+      <div className="sibh-top-head">
+        <strong id="hp-mudancas-titulo">
+          <i className="bi bi-bell-fill hp-mudancas__sino" aria-hidden /> MUDANÇAS DE ESTADO DOS RIOS E PISCINÕES
+        </strong>
+        <span className="sibh-niveis__quando">últimas {MUDANCAS_HORAS} horas</span>
+      </div>
+      {!itens.length && (
+        <p className="hp-mudancas__vazio">
+          <i className="bi bi-check-circle-fill" aria-hidden /> Nenhum ponto monitorado mudou de estado nas últimas {MUDANCAS_HORAS} horas.
+        </p>
+      )}
+      <ul className="hp-mudancas__lista">
+        {itens.map((t) => (
+          <li key={t.id} className={`hp-mudancas__item hp-mudancas__item--${t.tipo}`}>
+            <i className={`bi ${t.tipo === 'agravamento' ? 'bi-arrow-up-circle-fill' : 'bi-arrow-down-circle-fill'} hp-mudancas__seta`} aria-hidden />
+            <div className="hp-mudancas__corpo">
+              <p>
+                <span className="visually-hidden">{t.tipo === 'agravamento' ? 'Agravamento: ' : 'Recuo: '}</span>
+                {mensagemTransicao(t, agora)}
+              </p>
+              <small>
+                <span className={`hp-mudancas__selo sibh-nv--${t.estado_anterior}`}>{SITUACOES[t.estado_anterior]}</span>
+                <i className="bi bi-arrow-right" aria-label="para" />
+                <span className={`hp-mudancas__selo sibh-nv--${t.estado_atual}`}>{SITUACOES[t.estado_atual]}</span>
+                {t.cidade && <> · {t.cidade}</>} · nível {fmt(t.nivel, 2)} m
+              </small>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
+
+/**
+ * Cartão "Mudanças de estado" na fileira de números do Chuva Agora: quantas
+ * mudanças houve nas últimas MUDANCAS_HORAS horas, em vermelho se houve
+ * agravamento, em verde se só recuos. Leva à lista logo abaixo.
+ */
+async function CartaoMudancas() {
+  const r = await transicoesRecentes(MUDANCAS_HORAS, MAX_MUDANCAS);
+  const tom = r.agravamentos ? 'is-agravamento' : r.recuos ? 'is-recuo' : 'is-calmo';
+  return (
+    <a href="#hp-mudancas" className={`sibh-metric sibh-metric--link ${tom}`}>
+      <i className={`bi ${r.total ? 'bi-bell-fill' : 'bi-bell'} sibh-metric__icone`} />
+      <small>Mudanças de estado</small>
+      <strong>{r.total.toLocaleString('pt-BR')}</strong>
+      <span>
+        {r.total ? (
+          <>
+            {r.agravamentos > 0 && <b className="hp-agrav">{plural(r.agravamentos, 'agravamento', 'agravamentos')}</b>}
+            {r.agravamentos > 0 && r.recuos > 0 && ' · '}
+            {r.recuos > 0 && <b className="hp-recuo">{plural(r.recuos, 'recuo', 'recuos')}</b>} nas últimas {MUDANCAS_HORAS} h
+          </>
+        ) : (
+          <>rios e piscinões sem mudança nas últimas {MUDANCAS_HORAS} h</>
+        )}
+      </span>
+    </a>
   );
 }
 

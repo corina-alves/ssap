@@ -432,8 +432,9 @@ a.acesso-atalho:hover { border-color: var(--ac-azul); background: #f5f9fc; }
 .dc-indice a.dc-indice__botao--chuva { --cor: #0e7490; }
 .dc-indice a.dc-indice__botao--regionais { --cor: #7a2e8e; }
 .dc-indice a.dc-indice__botao--ugrhi { --cor: #0a4677; }
+.dc-indice a.dc-indice__botao--notif { --cor: #b42318; }
 @media (prefers-reduced-motion: reduce) { .dc-indice a.dc-indice__botao { transition: none; } .dc-indice a.dc-indice__botao:hover { transform: none; } }
-#municipio, #fora-do-normal, #zap-estado-secao, #chuva, #regionais, #por-ugrhi { scroll-margin-top: 80px; }
+#notificacoes, #municipio, #fora-do-normal, #zap-estado-secao, #chuva, #regionais, #por-ugrhi { scroll-margin-top: 80px; }
 .dc-chuva-janela { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 1px solid var(--ac-borda, #dbe2e8); border-radius: 8px; background: #f4f8fc; line-height: 1.15; }
 .dc-chuva-janela__rotulo { font-size: .75rem; font-weight: 700; color: #5b6b7b; }
 .dc-chuva-janela__valor { font-size: 1.35rem; font-weight: 800; color: #002f9e; }
@@ -491,3 +492,36 @@ a.acesso-atalho:hover { border-color: var(--ac-azul); background: #f5f9fc; }
 .dc-recolhivel:not([open]) .dc-recolhivel__seta { transform: rotate(-90deg); }
 .dc-recolhivel:not([open]) > .dc-recolhivel__titulo { margin-bottom: 0; }
 .dc-recolhivel__titulo:focus-visible { outline: 3px solid rgba(10, 70, 119, .3); outline-offset: 4px; border-radius: 4px; }
+
+/* Defesa Civil — notificações de mudança de estado hidrológico (defesa_civil/notificacoes.tsx).
+   Vermelho = agravamento, verde = recuo; os estados usam os selos .dc-selo--*. */
+.dc-notif { --notif-agravamento: #c62828; --notif-recuo: #2e7d32; }
+.dc-notif__sino { position: relative; display: inline-block; color: #b42318; }
+.dc-notif__contador {
+    position: absolute; top: -7px; right: -11px; min-width: 18px; padding: 0 5px; border-radius: 999px;
+    background: #d0021b; color: #fff; font-size: .68rem; font-weight: 800; line-height: 18px; text-align: center;
+    box-shadow: 0 0 0 2px #fff;
+}
+.dc-notif__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; }
+.dc-notif__item {
+    display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border: 1px solid var(--ac-borda, #dbe2e8);
+    border-left: 5px solid var(--notif-cor); border-radius: 8px; background: #fff;
+}
+.dc-notif__item--agravamento { --notif-cor: var(--notif-agravamento); }
+.dc-notif__item--recuo { --notif-cor: var(--notif-recuo); }
+.dc-notif__item.is-nova { background: #f4f8fc; }
+.dc-notif__item.is-nova .dc-notif__texto { font-weight: 600; }
+.dc-notif__seta { font-size: 1.2rem; line-height: 1; }
+.dc-notif__seta--agravamento { color: var(--notif-agravamento, #c62828); }
+.dc-notif__seta--recuo { color: var(--notif-recuo, #2e7d32); }
+.dc-notif__corpo { flex: 1 1 auto; min-width: 0; }
+.dc-notif__texto { margin: 0 0 4px; font-size: .92rem; color: #1b2733; }
+.dc-notif__nova {
+    display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; background: #0a58ca; color: #fff;
+    font-size: .68rem; font-weight: 700; vertical-align: 1px;
+}
+.dc-notif__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: .78rem; color: #5b6b7b; }
+.dc-notif__lida { padding: 0 6px; }
+.dc-notif__linha--agravamento > td:first-child { box-shadow: inset 4px 0 0 var(--notif-agravamento); }
+.dc-notif__linha--recuo > td:first-child { box-shadow: inset 4px 0 0 var(--notif-recuo); }
+.dc-notif__linha.is-nova > td { background: #f4f8fc; }

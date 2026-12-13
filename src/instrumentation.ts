@@ -34,6 +34,19 @@ export async function register() {
     globalRibeira.__ssapColetaRibeira.unref();
   }
 
+  // Notificações de mudança de estado hidrológico (Defesa Civil): a cada 3 min (o prazo do
+  // cache da situação dos rios), compara a nova medição de cada posto com o último estado
+  // válido, esteja a página aberta ou não. Usa a mesma situação da página da Defesa Civil e
+  // da página inicial (sem consulta extra ao SIBH). HIDRO_TRANSICOES=off desliga.
+  const globalTransicoes = globalThis as { __ssapTransicoes?: ReturnType<typeof setInterval> };
+  if (process.env.HIDRO_TRANSICOES !== 'off' && !globalTransicoes.__ssapTransicoes) {
+    const { monitorarTransicoes } = await import('./lib/hidrologia/transicoes-registro');
+    const rodar = () => void monitorarTransicoes();
+    setTimeout(rodar, 60_000).unref(); // depois da subida, antes das outras coletas do SIBH
+    globalTransicoes.__ssapTransicoes = setInterval(rodar, 3 * 60_000);
+    globalTransicoes.__ssapTransicoes.unref();
+  }
+
   // Painel de Climatologia: chuva do dia anterior de todos os pluviômetros (SIBH, API v2) — uma
   // consulta por dia, conferida a cada hora até o dia fechar. CLIMA_TELEMETRIA_COLETA=off desliga.
   const globalClima = globalThis as { __ssapColetaClima?: ReturnType<typeof setInterval> };

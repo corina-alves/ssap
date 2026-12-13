@@ -10,13 +10,16 @@ export { SITUACOES, type PartesZap, type Situacao };
  * demandas da Defesa Civil — por UGRHI, com o texto pronto para responder.
  * Porte de acesso/services/SituacaoRios.php.
  *
- * Três consultas "em massa" ao SIBH (lista de postos, cotas e medições da
- * última hora de todos os fluviômetros) e, só para os postos que passaram de
- * alguma cota, as leituras minuto a minuto das últimas 3 h (nível e hora da
- * última leitura e tendência). Tudo no cache das integrações — nada no banco.
+ * Duas consultas "em massa" ao SIBH: o cadastro dos postos e a última leitura de
+ * cada fluviômetro com cota, com as cotas (measurements/now_flu, a mesma do Chuva
+ * Agora do SIBH — os números batem com os dele). Só para os postos que passaram de
+ * alguma cota, as leituras minuto a minuto das últimas 6 h (tendência). Tudo no
+ * cache das integrações — nada no banco.
  */
 
 const SERVICO = 'defesa_civil';
+/** Falha (ou cópia antiga) da consulta das leituras: a página inicial avisa com a hora do dado. */
+export const FALHA_LEITURAS = 'leituras mais recentes';
 export const CACHE_SEGUNDOS = 180;
 
 export const UGRHIS: Record<number, string> = {
@@ -52,8 +55,10 @@ export type Posto = {
   piscinao: boolean;
   cotas: Cotas;
   nivel: number;
-  /** Instante da última leitura (segundos, como no PHP), só para quem passou de alguma cota. */
+  /** Instante da última leitura (segundos, como no PHP); o nível é o dessa leitura. */
   hora: number | null;
+  /** Instante (s) da medição que deu a situação (= hora). Usado nas notificações de mudança de estado. */
+  medido_em?: number | null;
   tendencia: Tendencia | null;
   variacao_1h: number | null;
   situacao: Situacao;
@@ -69,6 +74,11 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 type Linha = Record<string, unknown>;
+/** Data do SIBH em ISO ("2026-12-10T14:30:00.000Z") → instante (s); null se não for data. */
+const instanteSibh = (v: unknown): number | null => {
+  const t = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+};
 
 /** Do cache; se a fonte falhou, usa a última cópia boa e anota a falha. */
 async function cacheOu<T>(chave: string, ttl: number, buscar: () => Promise<T | null>, falhas: string[], vazio: T): Promise<T> {
@@ -89,22 +99,11 @@ async function estacoes(): Promise<Record<string, Estacao> | null> {
   );
 }
 
-/** Cotas (m) de todos os postos que têm pelo menos uma. */
-async function cotasTodas(): Promise<Record<string, Cotas> | null> {
-  const r = await buscarSibh('parameters?parameterizable_type=StationPrefix&parameter_type_id=2');
-  if (!Array.isArray(r) || (r.length > 0 && (r[0] as Linha).values === undefined)) return null;
-  const saida: Record<string, Cotas> = {};
-  for (const p of r as Linha[]) {
-    const v = (p.values ?? {}) as Linha;
-    const m = (k: string) => {
-      const n = num(v[k]);
-      return n === null ? null : arred(n / 100);
-    };
-    const c = { atencao: m('attention'), alerta: m('alert'), emergencia: m('emergency'), extravasamento: m('extravasation') };
-    if (Object.values(c).some((x) => x !== null)) saida[String(p.parameterizable_id)] = c;
-  }
-  return saida;
-}
+/** Cota do now_flu (cm, texto; "" = sem cota) → m. */
+const cotaM = (v: unknown): number | null => {
+  const n = num(v);
+  return n === null ? null : arred(n / 100);
+};
 
 /** Situação, cota ultrapassada (m) e quanto acima dela (m). */
 export function classificar(nivel: number, c: Cotas): { situacao: Situacao; cota_ref: number | null; acima: number | null } {
@@ -115,37 +114,51 @@ export function classificar(nivel: number, c: Cotas): { situacao: Situacao; cota
   return { situacao: 'normal', cota_ref: null, acima: null };
 }
 
+/**
+ * Última leitura de cada fluviômetro com cota — a mesma consulta do Chuva Agora
+ * do SIBH (measurements/now_flu), com as cotas na própria resposta. O SIBH traz
+ * ali a leitura mais recente das últimas ~6 h: muitas estações transmitem em
+ * pacotes, com 1 a 3 h de atraso, e a janela da "última hora" as deixava de fora.
+ */
+const NOW_FLU = 'measurements/now_flu?references[]=extravasation&references[]=emergency&references[]=alert&references[]=attention&with_one_ref=true';
+/** Janela das leituras minuto a minuto da tendência: cobre o atraso da transmissão e mais 1 h. */
+const JANELA_TENDENCIA_MS = 6 * 3_600_000;
+
 async function montar(): Promise<SituacaoGeral> {
   const falhas: string[] = [];
-  const [est, cotas] = await Promise.all([
+  const [est, agora] = await Promise.all([
     cacheOu('estacoes', 86_400, estacoes, falhas, {} as Record<string, Estacao>),
-    cacheOu('cotas', 6 * 3600, cotasTodas, falhas, {} as Record<string, Cotas>),
+    buscarSibh(NOW_FLU) as Promise<{ measurements?: Linha[] }>,
   ]);
-  const agora = (await buscarSibh('measurements/now?station_type_id=1&hours=1')) as { measurements?: Linha[] };
-  if (!Array.isArray(agora.measurements)) throw new Error('medições da última hora');
+  if (!Array.isArray(agora.measurements)) throw new Error(FALHA_LEITURAS);
 
-  // Postos monitorados = com cota cadastrada e com medição na última hora.
   const postos = new Map<string, Posto>();
-  const suspeitos: string[] = [];
   for (const m of agora.measurements) {
-    const id = String(m.station_prefix_id);
-    const c = cotas[id];
-    const e = est[id];
+    const id = String(m.station_prefix_id ?? m.id);
     const valor = num(m.value);
-    if (!c || !e || valor === null) continue;
+    const t = instanteSibh(m.date_hour);
+    const cotas: Cotas = { atencao: cotaM(m.attention), alerta: cotaM(m.alert), emergencia: cotaM(m.emergency), extravasamento: cotaM(m.extravasation) };
+    if (valor === null || t === null || Object.values(cotas).every((v) => v === null)) continue;
+    const e = est[id];
+    const nome = e?.nome ?? String(m.station_name ?? '').trim();
     postos.set(id, {
-      id, prefixo: e.prefixo, nome: e.nome, cidade: e.cidade, ugrhi: e.ugrhi,
-      piscinao: /pisc|reservat[oó]rio|\bRD\b/iu.test(e.nome),
-      cotas: c,
-      nivel: arred(valor / 100), // média da última hora (cm → m)
-      hora: null, tendencia: null, variacao_1h: null,
+      id,
+      prefixo: e?.prefixo ?? String(m.prefix ?? ''),
+      nome,
+      cidade: e?.cidade ?? String(m.city ?? ''),
+      ugrhi: e?.ugrhi ?? 0, // ugrhi_id do now_flu é o id interno, não o número da UGRHI
+      piscinao: /pisc|reservat[oó]rio|\bRD\b/iu.test(nome),
+      cotas,
+      nivel: arred(valor / 100), // última leitura (cm → m)
+      hora: t,
+      medido_em: t,
+      tendencia: null, variacao_1h: null,
       situacao: 'normal', cota_ref: null, acima: null,
     });
-    // passou (ou encostou) em alguma cota na última hora → busca a leitura exata
-    const menor = Math.min(...Object.values(c).filter((v): v is number => v !== null));
-    if ((num(m.max_value) ?? 0) / 100 >= menor) suspeitos.push(id);
   }
 
+  // Tendência (variação em ~1 h), só para quem passou de alguma cota: leituras minuto a minuto.
+  const suspeitos = [...postos.values()].filter((p) => classificar(p.nivel, p.cotas).situacao !== 'normal').map((p) => p.id);
   if (suspeitos.length) {
     const z = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
     const fim = Date.now();
@@ -156,7 +169,7 @@ async function montar(): Promise<SituacaoGeral> {
       lotes.map(async (lote) => {
         try {
           const r = (await buscarSibh(
-            `measurements?${lote.map((i) => `station_prefix_ids[]=${Number(i)}`).join('&')}&start_date=${z(fim - 3 * 3_600_000)}&end_date=${z(fim)}&group_type=minute`,
+            `measurements?${lote.map((i) => `station_prefix_ids[]=${Number(i)}`).join('&')}&start_date=${z(fim - JANELA_TENDENCIA_MS)}&end_date=${z(fim)}&group_type=minute`,
           )) as { measurements?: Linha[] };
           if (!Array.isArray(r.measurements)) throw new Error();
           for (const m of r.measurements) {
@@ -176,11 +189,16 @@ async function montar(): Promise<SituacaoGeral> {
       if (!p) continue;
       lista.sort((a, b) => b[0] - a[0]); // mais recente primeiro
       const [t, nivel] = lista[0]!;
-      p.nivel = arred(nivel);
-      p.hora = t;
-      const antes = lista.find(([t2]) => t - t2 >= 3000)?.[1]; // leitura mais próxima de 1 h antes
+      if (t > (p.hora ?? 0)) {
+        // leitura mais nova que a do now_flu: fica a mais recente
+        p.nivel = arred(nivel);
+        p.hora = t;
+        p.medido_em = t;
+      }
+      const ref = p.hora!;
+      const antes = lista.find(([t2]) => ref - t2 >= 3000)?.[1]; // leitura mais próxima de 1 h antes
       if (antes !== undefined) {
-        const d = nivel - antes;
+        const d = p.nivel - antes;
         p.variacao_1h = arred(d);
         p.tendencia = d > LIMIAR_TENDENCIA ? 'elevacao' : d < -LIMIAR_TENDENCIA ? 'reducao' : 'estavel';
       }
@@ -199,8 +217,8 @@ async function montar(): Promise<SituacaoGeral> {
  */
 export async function situacaoRios(renovar = false, esperaMaxSeg?: number): Promise<SituacaoGeral> {
   const l = await lembrar(SERVICO, 'situacao', renovar ? 60 : CACHE_SEGUNDOS, montar, { esperaFalhaSeg: 30, esperaMaxSeg });
-  if (!l) return { gerado_em: Math.floor(Date.now() / 1000), postos: [], falhas: ['medições da última hora'] };
-  return l.desatualizado ? { ...l.valor, falhas: [...new Set([...l.valor.falhas, 'medições da última hora'])] } : l.valor;
+  if (!l) return { gerado_em: Math.floor(Date.now() / 1000), postos: [], falhas: [FALHA_LEITURAS] };
+  return l.desatualizado ? { ...l.valor, falhas: [...new Set([...l.valor.falhas, FALHA_LEITURAS])] } : l.valor;
 }
 
 // ------------------------------------------------------------------ textos
@@ -245,7 +263,7 @@ function porSituacao(postos: Posto[]): Record<Situacao, Posto[]> {
  * "condição normal"); sem ele, o texto sai sem marcação.
  */
 export function texto(postos: Posto[], destaque: (t: string) => string = (t) => t): string {
-  if (!postos.length) return 'Não há pontos monitorados com dados na última hora nesta UGRHI.';
+  if (!postos.length) return 'Não há pontos monitorados com leitura recente nesta UGRHI.';
   const por = porSituacao(postos);
   const normal = destaque('condição normal');
   if (por.normal.length === postos.length) {
@@ -322,7 +340,7 @@ function linhasResumo(por: Record<Situacao, Posto[]>): string[] {
 export function partesWhatsapp(postos: Posto[], titulo: string, geradoEm: number, blocoChuva = '', tipo: TipoPonto = 'rios'): PartesZap {
   const por = porSituacao(postos);
   const inicio = [CABECALHO_ZAP, `🌊 *SITUAÇÃO DOS ${TITULO_TIPO[tipo]}*`, `📍 *${titulo}*`, `🗓️ ${fmtDia.format(new Date(geradoEm * 1000))}  🕒 ${hora(geradoEm)}`, ''];
-  if (!postos.length) inicio.push('ℹ️ Sem pontos monitorados com dados na última hora.');
+  if (!postos.length) inicio.push('ℹ️ Sem pontos monitorados com leitura recente.');
   else inicio.push(`📊 *Resumo* (${postos.length} ${postos.length === 1 ? 'ponto monitorado' : 'pontos monitorados'})`, ...linhasResumo(por));
   const blocos: PartesZap['blocos'] = {};
   for (const k of GRAVES) if (por[k].length) blocos[k] = [tituloBloco(k), ...por[k].flatMap(linhasPonto)];
@@ -356,7 +374,7 @@ export function partesWhatsappEstado(postos: Posto[], geradoEm: number, tipo: Ti
     '',
   ];
   if (!postos.length) {
-    inicio.push('ℹ️ Sem pontos monitorados com dados na última hora.');
+    inicio.push('ℹ️ Sem pontos monitorados com leitura recente.');
   } else {
     inicio.push(
       `📊 *Resumo* (${fora} ${fora === 1 ? 'ponto fora do normal' : 'pontos fora do normal'}${fora ? ` em ${nUgrhisFora} ${nUgrhisFora === 1 ? 'UGRHI' : 'UGRHIs'}` : ''}; ${postos.length} monitorados)`,

@@ -44,7 +44,10 @@ import {
   type Situacao,
   type TipoPonto,
 } from '@/lib/hidrologia/situacao-rios';
+import { processarSituacao, resumoNotificacoes } from '@/lib/hidrologia/transicoes-registro';
+import { log, erroSeguro } from '@/lib/log';
 import { Comunicado } from './comunicado';
+import { CardNotificacoes } from './notificacoes';
 import { MensagemZap } from './mensagem-zap';
 import { Recolhivel } from './recolhivel';
 import { MapaRegionais, type PostoMapa, type RegionalMapa } from './mapa-regionais';
@@ -129,13 +132,7 @@ function TabelaPontos({ linhas, regional, comUgrhi = false }: { linhas: Posto[];
               <td className="text-nowrap">{regional(p)}</td>
               <td className="text-end fw-semibold">{m(p.nivel, 3)}</td>
               <td>
-                {p.hora ? (
-                  hora(p.hora)
-                ) : (
-                  <span className="text-secondary" title="Média da última hora">
-                    média 1 h
-                  </span>
-                )}
+                {p.hora ? hora(p.hora) : <span className="text-secondary">—</span>}
               </td>
               <td>
                 {p.tendencia ? (
@@ -245,6 +242,15 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
 
   const sp = await searchParams;
   const [situacao, coordenadas] = await Promise.all([situacaoRios(um(sp.atualizar) === '1'), coordenadasPostos()]);
+  // Notificações de mudança de estado: a rotina de fundo já compara a cada 3 min; aqui a
+  // situação que a página acabou de obter também passa pela comparação (sem nova consulta ao
+  // SIBH), para o card acompanhar os números da página. Sem o banco, a página segue sem o card.
+  const notificacoes = await processarSituacao(situacao)
+    .then(() => resumoNotificacoes(a.usuario.id))
+    .catch((e) => {
+      log.warn('hidro_transicoes_pagina', { erro: erroSeguro(e) });
+      return null;
+    });
   // Tipo de ponto: rios e córregos, piscinões ou os dois (vale para a página toda).
   const tipo: TipoPonto = um(sp.tipo) in TIPOS_PONTO ? (um(sp.tipo) as TipoPonto) : '';
   const postos = filtrarTipo(situacao.postos, tipo);
@@ -339,6 +345,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
   // Índice da página (atalhos para as seções), cada um com a sua cor (acesso.css, .dc-indice__botao--*)
   type Atalho = { href: string; icone: string; rotulo: string; cor: string; qtd?: number };
   const indice: Atalho[] = [
+    { href: '#notificacoes', icone: 'bi-bell', rotulo: 'Notificações', cor: 'notif', qtd: notificacoes?.naoLidas },
     { href: '#municipio', icone: 'bi-geo-alt', rotulo: 'Consulta por município', cor: 'municipio' },
     { href: '#fora-do-normal', icone: 'bi-exclamation-diamond', rotulo: 'Pontos fora do normal', cor: 'fora', qtd: foraDoNormal },
     ...(ugrhiEscolhida === null ? [{ href: '#zap-estado-secao', icone: 'bi-whatsapp', rotulo: 'Mensagem do estado', cor: 'zap' }] : []),
@@ -427,7 +434,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
         </div>
         {pedido && <input type="hidden" name="municipio" value={municipio ?? pedido} />}
         <div className="col-12 small text-secondary">
-          {postos.length} pontos monitorados no estado (com cota de alerta e leitura na última hora). Nível em metros; cotas ortométricas
+          {postos.length} pontos monitorados no estado (com cota de alerta e leitura recente no SIBH, os mesmos do Chuva Agora). Nível em metros; cotas ortométricas
           aparecem com a altitude.
         </div>
       </form>
@@ -440,6 +447,14 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
           </a>
         ))}
       </nav>
+
+      {notificacoes ? (
+        <CardNotificacoes itens={notificacoes.itens} naoLidas={notificacoes.naoLidas} />
+      ) : (
+        <div className="alert alert-warning" id="notificacoes">
+          <i className="bi bi-bell-slash" /> As notificações de mudança de estado hidrológico estão indisponíveis no momento.
+        </div>
+      )}
 
       <section className="acesso-card mb-4" id="municipio">
         <h2 className="acesso-card__titulo">
@@ -1048,7 +1063,7 @@ export default async function DefesaCivil({ searchParams }: { searchParams: Prom
 
       <p className="small text-secondary">
         Fonte: SIBH — SP Águas. &quot;Acima da cota&quot; = quanto o nível passou da cota da situação. A tendência compara a última leitura
-        com a de cerca de 1 h antes. Postos que não passaram de nenhuma cota mostram a média da última hora.
+        com a de cerca de 1 h antes. Nível e hora são os da última leitura de cada posto: parte das estações transmite com 1 a 3 h de atraso.
       </p>
 
       {/* "Copiar" e "Abrir no WhatsApp" agora ficam no MensagemZap; o mapa ainda é o script do Leaflet */}
