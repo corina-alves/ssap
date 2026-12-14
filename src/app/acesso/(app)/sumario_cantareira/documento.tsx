@@ -553,7 +553,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="diagrama.legenda"
             tag="p"
             className="sc-nota"
-            auto={`Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${diagrama ? ` com os valores de ${diaBr(diagrama.data)}` : ''}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada pelas represas; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`}
+            auto={`Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${diagrama ? ` com os valores de ${diaBr(diagrama.data)}` : ''}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`}
           />
           <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />
         </section>
