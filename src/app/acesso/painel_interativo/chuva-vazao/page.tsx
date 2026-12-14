@@ -1,11 +1,6 @@
-import type { Metadata } from 'next';
-import { abrirPainel } from '../moldura';
-import { PaginaChuvaVazao } from '../paginas';
+import { BASE_ACESSO, paraVisaoGeral } from '../moldura';
 
-export const metadata: Metadata = { title: 'Painel de Segurança Hídrica — chuva e vazão' };
-
-/** Chuva e vazão natural do dia no SIM e por sistema produtor. */
+/** A aba "Chuva e vazão" saiu do painel (os gráficos estão na Visão geral): o endereço antigo leva para lá. */
 export default async function ChuvaVazao({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { usuario, data, hoje } = await abrirPainel(searchParams);
-  return <PaginaChuvaVazao usuario={usuario} data={data} hoje={hoje} />;
+  return paraVisaoGeral(searchParams, BASE_ACESSO);
 }

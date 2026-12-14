@@ -26,7 +26,11 @@ export type Medicao = [id: string, data: string, valor: number | null, vazao: nu
 // Sem 'month' de propósito: agrupado por mês o SIBH leva cerca de 60 s por
 // consulta (medido em 05/10/2026); por dia, o mesmo período volta em menos de 1 s.
 export type Grupo = 'minute' | 'hour' | 'day';
-export type Pedido = { ids: number[]; ini: number; fim: number; grupo: Grupo; ttlSeg: number; timeoutMs?: number };
+/**
+ * `esperaMaxSeg` (telas públicas): passado esse tempo, quem pediu recebe a cópia
+ * guardada (se tiver no máximo `validadeMaxSeg`) e a consulta segue em segundo plano.
+ */
+export type Pedido = { ids: number[]; ini: number; fim: number; grupo: Grupo; ttlSeg: number; timeoutMs?: number; esperaMaxSeg?: number; validadeMaxSeg?: number };
 
 /** Instante (ms) → texto UTC que o SIBH espera. */
 const z = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
@@ -94,7 +98,10 @@ async function buscarPedido(p: Pedido): Promise<Medicao[]> {
 export async function medicoes(servico: string, pedidos: Record<string, Pedido>): Promise<Record<string, Medicao[] | null>> {
   const chaves = Object.keys(pedidos);
   const listas = await Promise.all(
-    chaves.map(async (chave) => (await lembrar(servico, chave, pedidos[chave]!.ttlSeg, () => buscarPedido(pedidos[chave]!)))?.valor ?? null),
+    chaves.map(async (chave) => {
+      const p = pedidos[chave]!;
+      return (await lembrar(servico, chave, p.ttlSeg, () => buscarPedido(p), { esperaMaxSeg: p.esperaMaxSeg, validadeMaxSeg: p.validadeMaxSeg }))?.valor ?? null;
+    }),
   );
   return Object.fromEntries(chaves.map((c, i) => [c, listas[i]!]));
 }

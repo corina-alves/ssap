@@ -27,10 +27,9 @@ export const BASE_PUBLICO = '/painel-seguranca-hidrica';
 
 const PAGINAS = [
   { chave: 'geral', caminho: '', rotulo: 'Visão geral', icone: 'bi-grid-1x2-fill' },
-  { chave: 'chuva-vazao', caminho: '/chuva-vazao', rotulo: 'Chuva e vazão', icone: 'bi-cloud-rain-heavy-fill' },
   { chave: 'paraiba-do-sul', caminho: '/paraiba-do-sul', rotulo: 'Paraíba do Sul', icone: 'bi-arrow-left-right' },
-  { chave: 'acompanhamento', caminho: '/acompanhamento', rotulo: 'Acompanhamento', icone: 'bi-table' },
-  { chave: 'sistemas', caminho: '/sistemas', rotulo: 'Análise por sistema', icone: 'bi-diagram-3-fill' },
+  { chave: 'sistemas', caminho: '/sistemas', rotulo: 'Sistemas Produtores', icone: 'bi-diagram-3-fill' },
+  { chave: 'diagramas', caminho: '/diagramas', rotulo: 'Diagramas Hidrológicos', icone: 'bi-diagram-2-fill' },
 ] as const;
 
 type Busca = Promise<Record<string, string | string[] | undefined>>;
@@ -60,6 +59,16 @@ export async function abrirPainelParaiba(searchParams: Busca) {
 export async function abrirPainelPublico(searchParams: Busca) {
   const busca = await searchParams;
   return { busca, data: dataDaUrl(busca.data), hoje: hojeSp() };
+}
+
+/**
+ * Endereço de aba que saiu do painel ("Chuva e vazão" e "Acompanhamento", hoje
+ * na Visão geral): leva à Visão geral, mantendo a data. Login, se houver, quem
+ * pede é a Visão geral.
+ */
+export async function paraVisaoGeral(searchParams: Busca, base: string): Promise<never> {
+  const busca = await searchParams;
+  redirect(endereco('', dataDaUrl(busca.data), hojeSp(), {}, base));
 }
 
 /** Endereço de uma página do painel, mantendo a data (quando não é hoje). */

@@ -57,6 +57,10 @@ export function textoRadar(valores: ValoresSsd, id: number): string {
 export const chaveNivel = (id: number) => `sibh-nivel:${id}`;
 export const chaveVazao = (id: number) => `sibh-vazao:${id}`;
 
+/** Situação do posto pelas cotas de referência (posição em SITUACOES_POSTO) e cada cota (m). Só nos diagramas com `cotas`. */
+export const chaveSituacao = (id: number) => `sibh-situacao:${id}`;
+export const chaveCota = (k: 'atencao' | 'alerta' | 'emergencia' | 'extravasamento', id: number) => `sibh-cota-${k}:${id}`;
+
 /** "2,03 m" ou "48,59 m³/s" (ou "—") de um posto do SIBH. */
 export function textoSibh(valores: ValoresSsd, id: number, qual: 'nivel' | 'vazao'): string {
   const x = valores[qual === 'nivel' ? chaveNivel(id) : chaveVazao(id)];

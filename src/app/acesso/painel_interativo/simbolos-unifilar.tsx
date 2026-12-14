@@ -1,8 +1,23 @@
 'use client';
 
 import { useId, type CSSProperties } from 'react';
-import { ehPluviometro, ehPostoAna, ehPostoSibh, VD, type Ancora, type Ligacao, type No, type NoAna, type NoPluviometro, type NoSibh, type Radar, type Valor } from '@/conteudo/diagramas-unifilares';
-import { chaveAna, chaveChuva, chaveNivel, chaveRadar, chaveVazao, COR_FAIXA, texto, textoChave, textoMes, textoRadar, textoSibh, type Modo, type ValoresSsd } from './valores-ssd';
+import {
+  ehPluviometro,
+  ehPostoAna,
+  ehPostoSibh,
+  SITUACOES_POSTO,
+  VD,
+  type Ancora,
+  type Ligacao,
+  type No,
+  type NoAna,
+  type NoPluviometro,
+  type NoSibh,
+  type Radar,
+  type SituacaoPosto,
+  type Valor,
+} from '@/conteudo/diagramas-unifilares';
+import { chaveAna, chaveChuva, chaveCota, chaveNivel, chaveRadar, chaveSituacao, chaveVazao, COR_FAIXA, texto, textoChave, textoMes, textoRadar, textoSibh, type Modo, type ValoresSsd } from './valores-ssd';
 
 /**
  * Símbolos e textos dos diagramas unifilares, os mesmos no esquema ("Sem mapa",
@@ -28,6 +43,34 @@ export const COR = {
   desce: '#ff8a80',
 };
 
+/** Cor do posto do SIBH em cada situação pelas cotas de referência (as cores do Chuva Agora e do SAISP). */
+export const COR_SITUACAO: Record<Exclude<SituacaoPosto, 'normal'>, string> = {
+  atencao: '#ffd60a',
+  alerta: '#ff9500',
+  emergencia: '#e040fb',
+  extravasamento: '#ff3b30',
+};
+export const ROTULO_SITUACAO: Record<SituacaoPosto, string> = { normal: 'Normal', atencao: 'Atenção', alerta: 'Alerta', emergencia: 'Emergência', extravasamento: 'Extravasamento' };
+
+/** Situação de um posto do SIBH nos valores (null: diagrama sem cotas, posto sem cota ou sem leitura). */
+function situacaoDe(valores: ValoresSsd, id: number): SituacaoPosto | null {
+  const x = valores[chaveSituacao(id)];
+  return x ? (SITUACOES_POSTO[x.valor] ?? null) : null;
+}
+
+const m2 = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Linhas da dica com a situação e as cotas de referência do posto (vazio sem cota). */
+function dicaCotas(valores: ValoresSsd, id: number): string[] {
+  const cotas = (['atencao', 'alerta', 'emergencia', 'extravasamento'] as const).flatMap((k) => {
+    const x = valores[chaveCota(k, id)];
+    return x ? [`${ROTULO_SITUACAO[k].toLowerCase()} ${m2(x.valor)} m`] : [];
+  });
+  if (!cotas.length) return [];
+  const sit = situacaoDe(valores, id);
+  return [...(sit ? [`Situação: ${ROTULO_SITUACAO[sit]}`] : []), `Cotas de referência (SIBH): ${cotas.join(' · ')}`];
+}
+
 // ---------------------------------------------------------------- símbolos
 
 /** Setas no sentido do escoamento, nas frações pedidas do comprimento da linha. */
@@ -46,7 +89,8 @@ export function setas(l: Ligacao, cor: string) {
     const x = t.a[0] + (t.b[0] - t.a[0]) * p;
     const y = t.a[1] + (t.b[1] - t.a[1]) * p;
     const ang = (Math.atan2(t.b[1] - t.a[1], t.b[0] - t.a[0]) * 180) / Math.PI;
-    return <polygon key={k} points="0,0 -11,-6 -11,6" fill={cor} transform={`translate(${x} ${y}) rotate(${ang})`} />;
+    // arredondado: servidor e navegador podem diferir na última casa do ângulo (linha diagonal) e a hidratação reclama
+    return <polygon key={k} points="0,0 -11,-6 -11,6" fill={cor} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})`} />;
   });
 }
 
@@ -220,11 +264,22 @@ Dado de ${dataBr(diaDado)}` : '');
   );
 }
 
-/** Símbolo do ponto; `ativo` (vazão > 0) faz o rotor da EEAB girar e o raio da UHE pulsar. */
-export function Simbolo({ n, ativo }: { n: Exclude<No, { tipo: 'reservatorio' }>; ativo: boolean }) {
+/**
+ * Símbolo do ponto; `ativo` (vazão > 0) faz o rotor da EEAB girar e o raio da UHE
+ * pulsar. Posto fora do normal pelas cotas (`situacao`): pintado na cor da
+ * situação, com um halo pulsando.
+ */
+export function Simbolo({ n, ativo, situacao = null }: { n: Exclude<No, { tipo: 'reservatorio' }>; ativo: boolean; situacao?: SituacaoPosto | null }) {
   const s = { fill: COR.fundoSimbolo, stroke: COR.contorno, strokeWidth: 1.8 };
   switch (n.tipo) {
     case 'posto':
+      if (situacao && situacao !== 'normal')
+        return (
+          <g>
+            <circle r={15} fill="none" stroke={COR_SITUACAO[situacao]} strokeWidth={2} className="un-pulso" />
+            <circle r={9} fill={COR_SITUACAO[situacao]} stroke="#fff" strokeWidth={1.8} />
+          </g>
+        );
       return <circle r={9} {...s} />;
     case 'estrutura':
       return <rect x={-9} y={-9} width={18} height={18} rx={2} {...s} />;
@@ -313,11 +368,17 @@ export function PontoRadar({ r, valores, data, modo }: { r: Radar; valores: Valo
 
 /**
  * O que um posto do SIBH mostra no modo: no de vazão, a vazão (o posto que só
- * mede nível, o nível); no de nível, o nível. Junto, a hora da leitura (ou
+ * mede nível, o nível); no de nível, o nível; no de chuva, a de 24 h do
+ * pluviômetro do mesmo local (quando o posto tem). Junto, a hora da leitura (ou
  * "média do dia", dia que já acabou) para a dica.
  */
 function valorSibh(n: NoSibh, valores: ValoresSsd, modo: Modo): { texto: string; hora: string | null } | null {
   const id = n.sibh.id;
+  if (modo === 'chuva') {
+    if (!n.sibh.pluvio) return null;
+    const c = valores[chaveChuva('24', 'sibh', n.sibh.pluvio)];
+    return { texto: textoChave(valores, chaveChuva('24', 'sibh', n.sibh.pluvio), 'mm'), hora: c?.hora ?? null };
+  }
   const q = valores[chaveVazao(id)];
   const h = valores[chaveNivel(id)];
   const qual = modo === 'nivel' || (modo === 'vazao' && !q && h) ? 'nivel' : modo === 'vazao' ? 'vazao' : null;
@@ -396,6 +457,8 @@ export function Ponto({
     ...(sibh
       ? [
           `SIBH: nível ${textoSibh(valores, sibh.sibh.id, 'nivel')} · vazão ${textoSibh(valores, sibh.sibh.id, 'vazao')}${quando(valores[chaveNivel(sibh.sibh.id)])}`,
+          ...dicaCotas(valores, sibh.sibh.id),
+          ...(sibh.sibh.pluvio ? [chuva('sibh', sibh.sibh.pluvio)] : []),
           'Clique para ver os gráficos de vazão e chuva',
         ]
       : []),
@@ -430,7 +493,7 @@ export function Ponto({
     >
       <title>{dica}</title>
       {ativo && <circle r={15} fill="none" stroke="#ffb020" strokeWidth={2.5} />}
-      <Simbolo n={n} ativo={vazao !== null && vazao > 0} />
+      <Simbolo n={n} ativo={vazao !== null && vazao > 0} situacao={sibh ? situacaoDe(valores, sibh.sibh.id) : null} />
       {n.prefixo && (
         <text x={pos.x} y={pos.y1} textAnchor={pos.anc} fill={COR.fraco} fontSize={11}>
           {n.prefixo}
@@ -445,7 +508,7 @@ export function Ponto({
         </text>
       )}
       {lido && (
-        <text x={ondeSibh.dx} y={ondeSibh.dy} textAnchor={ondeSibh.ancora ?? 'middle'} fill={modo === 'nivel' ? COR.chuva : COR.valor} fontSize={15} fontWeight={800}>
+        <text x={ondeSibh.dx} y={ondeSibh.dy} textAnchor={ondeSibh.ancora ?? 'middle'} fill={modo === 'nivel' || modo === 'chuva' ? COR.chuva : COR.valor} fontSize={15} fontWeight={800}>
           {lido.texto}
         </text>
       )}

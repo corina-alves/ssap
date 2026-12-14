@@ -1,0 +1,61 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+// o diagrama unifilar do Cantareira usa os estilos do painel (classes un-*)
+import '@/styles/acesso/painel-interativo.css';
+import '@/styles/acesso/sumario-cantareira.css';
+import { Cabecalho } from '@/components/acesso/pecas';
+import { obterSumario, PERMISSAO_SUMARIO_CANTAREIRA, POSTOS_DISPONIVEIS, postosConfigurados, referenciasPae, SALA_SUMARIO_CANTAREIRA } from '@/lib/acesso/sumario-cantareira';
+import { exigirSala } from '@/lib/auth/acl';
+import { dataHoraBr } from '@/lib/boletins-sala/sumario-cantareira-regras';
+import { EditorSumario } from '../editor';
+
+export const metadata: Metadata = {
+  title: 'Sumário Executivo — Sistema Cantareira',
+};
+
+/**
+ * Um sumário: o documento (seções do modelo, visual dos sumários da Sala), com
+ * os dados gravados: não muda com as fontes até o operador pedir Atualizar. No
+ * rascunho, tudo é editável; Gerar PDF imprime as folhas em A4.
+ */
+export default async function SumarioCantareira({ params }: { params: Promise<{ id: string }> }) {
+  const sala = await exigirSala(SALA_SUMARIO_CANTAREIRA, PERMISSAO_SUMARIO_CANTAREIRA);
+  const id = Number((await params).id);
+  if (!Number.isInteger(id) || id <= 0) notFound();
+  const [s, postosAtuais, paeAtual] = await Promise.all([obterSumario(id, sala.id), postosConfigurados(), referenciasPae()]);
+  if (!s) notFound();
+  const editavel = s.status === 'rascunho';
+  const ref = s.referencia.getTime();
+
+  return (
+    <>
+      <Cabecalho
+        titulo={`Sumário Cantareira — ${dataHoraBr(ref)}`}
+        subtitulo={`${editavel ? 'Rascunho' : s.status} · elaborado por ${s.criadoPor ?? '—'} · última alteração ${dataHoraBr(s.atualizadoEm.getTime())}${s.atualizadoPor ? ` (${s.atualizadoPor})` : ''}`}
+        trilha={[
+          ['Início', '/acesso'],
+          [sala.sigla || sala.nome, `/acesso/salas/sala?s=${sala.slug}`],
+          ['Sumário Cantareira', '/acesso/sumario_cantareira'],
+          [dataHoraBr(ref), null],
+        ]}
+        acoes={
+          <Link className="btn btn-outline-secondary" href="/acesso/sumario_cantareira">
+            <i className="bi bi-arrow-left me-1" /> Histórico
+          </Link>
+        }
+      />
+      <EditorSumario
+        id={id}
+        referenciaMs={ref}
+        versao={s.atualizadoEm.getTime()}
+        dados={s.dados}
+        edicoes={s.edicoes}
+        editavel={editavel}
+        postosAtuais={postosAtuais}
+        postosDisponiveis={POSTOS_DISPONIVEIS}
+        paeAtual={paeAtual}
+      />
+    </>
+  );
+}

@@ -1,4 +1,5 @@
 import { DIAGRAMA_PARAIBA } from '@/conteudo/diagrama-paraiba';
+import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { DIAGRAMAS_UNIFILARES, ehPostoSibh, postosSibhDe } from '@/conteudo/diagramas-unifilares';
 import { hojeSp, somarDias } from '../integracoes/comum';
 import { instante, medicoes, type Medicao } from '../integracoes/sibh-medicoes';
@@ -88,10 +89,14 @@ export const POSTOS_CONTROLE: { chave: ChavePosto; nome: string; rio: string; pr
 ];
 
 const cantareira = DIAGRAMAS_UNIFILARES.cantareira!;
-/** Diagramas com postos do SIBH: os dos sistemas produtores e o da bacia do Paraíba do Sul. */
-const DIAGRAMAS_COM_POSTOS = [...Object.values(DIAGRAMAS_UNIFILARES), DIAGRAMA_PARAIBA];
-/** Os únicos postos do SIBH que as leituras e os gráficos consultam. */
-const POSTOS = postosSibhDe(DIAGRAMAS_COM_POSTOS);
+/** Diagramas com postos do SIBH: os dos sistemas produtores e os das bacias (Paraíba do Sul e Piracicaba). */
+const DIAGRAMAS_COM_POSTOS = [...Object.values(DIAGRAMAS_UNIFILARES), DIAGRAMA_PARAIBA, DIAGRAMA_PIRACICABA];
+/**
+ * Os únicos postos do SIBH que as leituras e os gráficos consultam. Posto em
+ * mais de um diagrama (os do Cantareira estão também no da Bacia do
+ * Piracicaba): vale o do primeiro, o que tem o radar da bacia.
+ */
+const POSTOS = postosSibhDe([...DIAGRAMAS_COM_POSTOS].reverse());
 /** Todos os postos de radar e do SIBH do diagrama do Cantareira: as consultas do dia são as mesmas do diagrama. */
 const RADARES_CANTAREIRA = (cantareira.radares ?? []).map((r) => r.id).sort((a, b) => a - b);
 const POSTOS_CANTAREIRA = cantareira.nos.filter(ehPostoSibh).map((n) => n.sibh.id);
@@ -227,7 +232,8 @@ export type ValorPosto = { valor: number; data: string; hora?: string };
  * sibh-nivel:<id> e sibh-vazao:<id>): hoje, a leitura mais recente das últimas
  * 3 h; dia que já acabou, a média do dia.
  */
-export async function leiturasPostos(ids: number[], data: string): Promise<Record<string, ValorPosto | null>> {
+/** `esperaMaxSeg` (hoje): passado esse tempo, a cópia guardada da última hora, sem esperar o SIBH (diagrama da Bacia do Piracicaba). */
+export async function leiturasPostos(ids: number[], data: string, esperaMaxSeg?: number): Promise<Record<string, ValorPosto | null>> {
   const ord = [...new Set(ids)].filter((id) => POSTOS.has(id)).sort((a, b) => a - b);
   if (!ord.length) return {};
   const hoje = data === hojeSp();
@@ -236,7 +242,8 @@ export async function leiturasPostos(ids: number[], data: string): Promise<Recor
   const fim = hoje ? agora : ini + DIA;
   const chave = hoje ? `agora:${ord.join(',')}` : `dia:${data}:${ord.join(',')}`;
   const ttl = hoje ? 300 : fim + 2 * HORA > agora ? 600 : 30 * 86_400;
-  const r = (await medicoes(SERVICO, { [chave]: { ids: ord, ini, fim, grupo: hoje ? 'minute' : 'hour', ttlSeg: ttl, timeoutMs: 60_000 } }))[chave] ?? null;
+  const espera = hoje && esperaMaxSeg ? { esperaMaxSeg, validadeMaxSeg: 3600 } : {};
+  const r = (await medicoes(SERVICO, { [chave]: { ids: ord, ini, fim, grupo: hoje ? 'minute' : 'hour', ttlSeg: ttl, timeoutMs: 60_000, ...espera } }))[chave] ?? null;
   const saida: Record<string, ValorPosto | null> = {};
   for (const id of ord) {
     const ls = leiturasDe(r, id);

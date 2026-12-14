@@ -576,3 +576,25 @@
   background: var(--pi-card2, rgba(255, 255, 255, .08)); color: #fff; border: 1px solid var(--pi-borda, rgba(255, 255, 255, .1)); border-radius: 8px;
   padding: 3px 8px; font: inherit; font-size: .8rem; color-scheme: dark;
 }
+
+/* aba "Diagramas Hidrológicos" (paginas.tsx, PaginaDiagramas): submenu das bacias e o cartão do diagrama */
+.pi-bacias { display: flex; gap: 6px; flex-wrap: wrap; }
+.pi-bacias a {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; border-radius: 10px;
+  border: 1px solid var(--pnl-panel-border); color: var(--pnl-muted);
+  font-size: clamp(.8rem, .85vw, .9rem); font-weight: 700; text-decoration: none; white-space: nowrap;
+}
+.pi-bacias a i { color: var(--pnl-cyan); }
+.pi-bacias a:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+.pi-bacias a.is-ativo { background: rgba(18, 168, 210, .16); border-color: var(--pnl-cyan); color: #fff; }
+.pi-bacia { flex: 0 0 auto; }
+.pi-bacia-preparo {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+  min-height: clamp(220px, 34vh, 380px); padding: 24px; border-radius: 12px;
+  border: 1px dashed var(--pnl-panel-border); background: rgba(255, 255, 255, .03); color: var(--pnl-muted);
+}
+.pi-bacia-preparo i { font-size: 1.8rem; color: #ffd27a; }
+.pi-bacia-preparo strong { color: #fff; font-size: clamp(.95rem, 1.1vw, 1.15rem); }
+@media (max-width: 640px) {
+  .pi-bacias { flex-wrap: nowrap; overflow-x: auto; }
+}

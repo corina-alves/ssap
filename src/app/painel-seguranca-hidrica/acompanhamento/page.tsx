@@ -1,11 +1,6 @@
-import type { Metadata } from 'next';
-import { abrirPainelPublico, BASE_PUBLICO } from '@/app/acesso/painel_interativo/moldura';
-import { PaginaAcompanhamento } from '@/app/acesso/painel_interativo/paginas';
+import { BASE_PUBLICO, paraVisaoGeral } from '@/app/acesso/painel_interativo/moldura';
 
-export const metadata: Metadata = { title: 'Painel de Segurança Hídrica — acompanhamento' };
-
-/** Tabela de acompanhamento (público): volume, estágio, chuva e vazão de cada sistema. */
+/** A aba "Acompanhamento" saiu do painel (a tabela está na Visão geral): o endereço antigo leva para lá. */
 export default async function Acompanhamento({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { data, hoje } = await abrirPainelPublico(searchParams);
-  return <PaginaAcompanhamento base={BASE_PUBLICO} data={data} hoje={hoje} />;
+  return paraVisaoGeral(searchParams, BASE_PUBLICO);
 }

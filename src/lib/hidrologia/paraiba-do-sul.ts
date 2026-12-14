@@ -1,5 +1,5 @@
 import { BACIA_ONS, DIAGRAMA_PARAIBA, LOCAIS_ONS, LOCAIS_SSD_PARAIBA, TRANSFERENCIAS_ONS } from '@/conteudo/diagrama-paraiba';
-import { ehPluviometro, ehPostoAna, ehPostoSibh, VD } from '@/conteudo/diagramas-unifilares';
+import { ehPluviometro, ehPostoAna, ehPostoSibh, pluviometrosDe, VD, type Diagrama } from '@/conteudo/diagramas-unifilares';
 import type { Acl } from '../auth/acl';
 import { RESOLUCAO_1382, VOLUME_UTIL_HM3 } from '../boletins-sala/paraiba';
 import { query } from '../db';
@@ -163,9 +163,9 @@ const fmtHora = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo'
 /**
  * Chuva dos pluviômetros do SIBH: 24 h e 72 h (até agora, ou até o fim do dia
  * escolhido) e no mês (dias fechados guardados pela Climatologia + hoje até a
- * última leitura).
+ * última leitura). Serve também ao diagrama da Bacia do Piracicaba.
  */
-async function chuvaPluviometros(ids: number[], data: string): Promise<Valores> {
+export async function chuvaPluviometros(ids: number[], data: string, esperaMaxSeg?: number): Promise<Valores> {
   if (!ids.length) return {};
   const hoje = hojeSp();
   const ehHoje = data === hoje;
@@ -181,7 +181,7 @@ async function chuvaPluviometros(ids: number[], data: string): Promise<Valores> 
           [ids, mes, data],
         ).catch(() => null)
       : Promise.resolve([]),
-    chuvaRadarDia(ids, data).catch(() => ({}) as Record<string, ValorDiagrama>),
+    chuvaRadarDia(ids, data, esperaMaxSeg).catch(() => ({}) as Record<string, ValorDiagrama>),
   ]);
   const saida: Valores = {};
   const hora = (l: { obtidoEm: Date } | null) => (ehHoje && l ? fmtHora.format(l.obtidoEm) : undefined);
@@ -258,13 +258,14 @@ export async function graficosReservatorio(space: number, data: string) {
 export type GraficosReservatorio = NonNullable<Awaited<ReturnType<typeof graficosReservatorio>>>;
 
 /**
- * Gráfico de um pluviômetro do SIBH clicado no diagrama: chuva de cada dia nos
- * 30 dias até a data e a acumulada. Os 29 dias fechados vêm numa consulta só,
- * hora a hora, guardada por 2 h (30 dias depois que o período fica velho); o dia
- * da data, da mesma consulta do desenho (todos os pluviômetros juntos).
+ * Gráfico de um pluviômetro do SIBH clicado no diagrama `d` (padrão: o do
+ * Paraíba do Sul): chuva de cada dia nos 30 dias até a data e a acumulada. Os 29
+ * dias fechados vêm numa consulta só, hora a hora, guardada por 2 h (30 dias
+ * depois que o período fica velho); o dia da data, da mesma consulta do desenho
+ * (todos os pluviômetros do diagrama juntos).
  */
-export async function graficosPluviometro(id: number, data: string) {
-  const no = DIAGRAMA_PARAIBA.nos.filter(ehPluviometro).find((n) => n.pluvio === id);
+export async function graficosPluviometro(id: number, data: string, d: Diagrama = DIAGRAMA_PARAIBA) {
+  const no = d.nos.filter(ehPluviometro).find((n) => n.pluvio === id);
   if (!no) return null;
   const periodo = trintaDiasAte(data);
   const fim = inicioDiaSp(data);
@@ -274,7 +275,7 @@ export async function graficosPluviometro(id: number, data: string) {
     medicoes('painel-paraiba', { [chave]: { ids: [id], ini: fim - 29 * 86_400_000, fim, grupo: 'hour', ttlSeg: recente ? 2 * 3600 : 30 * 86_400, timeoutMs: 90_000 } })
       .then((r) => r[chave] ?? null)
       .catch(() => null),
-    chuvaRadarDia([...PLUVIOMETROS], data).catch(() => ({}) as Record<string, ValorDiagrama>),
+    chuvaRadarDia(pluviometrosDe(d), data).catch(() => ({}) as Record<string, ValorDiagrama>),
   ]);
   const porDia = chuvaPorDia(fechados)[String(id)] ?? {};
   const hoje = doDia[`radar:${id}`] ?? null;

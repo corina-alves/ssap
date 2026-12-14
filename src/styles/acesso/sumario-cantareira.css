@@ -1,0 +1,192 @@
+/* Sumário Executivo do Sistema Cantareira (app/acesso/(app)/sumario_cantareira): as seções do modelo
+   "Boletim Diário Cantareira — Descargas" no visual dos sumários executivos da Sala (o do
+   Tietê–Pinheiros: folhas A4, título azul, logo da SP Águas, tabelas com cabeçalho azul e bordas
+   claras). Tudo editável na tela; Gerar PDF imprime só as folhas (window.print, A4 retrato). */
+
+.sc-area {
+  --sc-azul: #0b5d89;
+  --sc-azul-claro: #eaf5fb;
+  --sc-titulo: #1f497d;
+  --sc-borda: #bccbd4;
+  --sc-texto: #1f2f39;
+  --sc-fraco: #64757f;
+}
+
+/* ---- barra do topo (a dos sumários da Sala) */
+.sc-barra {
+  position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 10px 14px; margin-bottom: 10px; background: #fff; border: 1px solid #d8e0e6; border-radius: 8px;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, .08); font-family: Arial, Helvetica, sans-serif; font-size: 13px;
+}
+.sc-b { border: 0; padding: 9px 14px; border-radius: 6px; font-weight: 700; cursor: pointer; color: #fff; display: inline-flex; align-items: center; gap: 6px; }
+.sc-b:disabled { opacity: .55; cursor: default; }
+.sc-b--api { background: #16a085; }
+.sc-b--salvar { background: #198754; }
+.sc-b--pdf { background: var(--sc-azul); }
+.sc-b--neutro { background: #6c757d; }
+.sc-b--limpar { background: #e9ecef; color: #333; }
+.sc-barra-ref { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--sc-texto); }
+.sc-barra-ref input { border: 1px solid #c9d3da; border-radius: 6px; padding: 6px 8px; font: inherit; font-weight: 400; }
+.sc-barra-status { margin-left: auto; color: var(--sc-fraco); }
+.sc-barra-status.is-erro { color: #b42318; font-weight: 700; }
+
+/* ---- folhas */
+.sc-documento { padding: 4px 0 24px; overflow-x: auto; }
+.sc-page {
+  position: relative; width: 210mm; min-height: 297mm; margin: 14px auto; padding: 20px 26px 26px;
+  background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+  font-family: Arial, Helvetica, sans-serif; color: var(--sc-texto); font-size: 13.5px; line-height: 1.35;
+}
+
+/* cabeçalho */
+.sc-header { display: grid; grid-template-columns: 1fr 140px; align-items: center; gap: 10px; border-bottom: 3px solid var(--sc-azul); padding-bottom: 10px; margin-bottom: 14px; }
+.sc-header h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--sc-azul); }
+.sc-subtitulo { font-size: 13.5px; font-weight: 700; letter-spacing: .5px; color: #526772; margin-top: 3px; }
+.sc-situacao-geral { font-size: 13.5px; font-weight: 900; color: var(--sc-texto); margin-top: 6px; }
+.sc-situacao-geral .sc-data { color: var(--sc-azul); }
+.sc-logo { display: flex; align-items: center; justify-content: center; }
+.sc-logo img { width: 50%; height: auto; }
+
+/* títulos de seção */
+.sc-sec-linha { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; margin-bottom: 8px; }
+.sc-sec { margin: 0; padding: 7px 10px; color: var(--sc-titulo); font-weight: 900; font-size: 15px; }
+.sc-sec-leve { font-weight: 400; }
+.sc-btn-secao { flex: none; border: 0; padding: 6px 10px; border-radius: 6px; background: #16a085; color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.sc-btn-secao:disabled { opacity: .55; cursor: default; }
+/* esquema dos reservatórios e descargas (imagem, ESQUEMA_IMAGEM) */
+.sc-esquema { margin: 0 0 4px; }
+.sc-esquema img { display: block; width: 100%; height: auto; }
+
+/* tabelas */
+.sc-tabela { width: 100%; border-collapse: collapse; }
+.sc-tabela th, .sc-tabela td { border: 1px solid var(--sc-borda); padding: 7px 9px; font-size: 13.5px; }
+.sc-tabela thead th { background: var(--sc-azul); color: #fff; font-weight: 900; text-align: center; font-size: 12.5px; }
+.sc-tabela td { text-align: center; vertical-align: middle; }
+.sc-tabela td.sc-esq { text-align: left; }
+.sc-tabela--pae td { white-space: nowrap; }
+/* referências do PAE (modelo da Sala): armazenamento e meta em verde-claro; em amarelo quando o armazenamento passa da meta */
+.sc-tabela td.sc-pae-faixa { background: #ebf1de; }
+.sc-tabela td.sc-pae-acima { background: #ffff00; font-weight: 700; }
+.sc-th-leve { font-weight: 400; }
+/* asterisco em destaque (defluência de Atibainha) e a legenda dele: no CSS, fora do texto editável */
+.sc-tabela td.sc-asterisco::after { content: '*'; margin-left: 2px; color: #c62828; font-weight: 900; font-size: 1.15em; }
+.sc-nota-asterisco::before { content: '* '; color: #c62828; font-weight: 900; font-size: 1.15em; }
+/* situação de operação (Res. ANA/DAEE 614/2010): célula da tabela e estado do Sistema */
+.sc-tabela td.sc-op { font-weight: 700; }
+.sc-tabela td.sc-op.is-normal, .sc-area .sc-estado.is-normal { background: #4caf50; color: #fff; }
+.sc-tabela td.sc-op.is-atencao, .sc-area .sc-estado.is-atencao { background: #f4b400; color: #2b2100; }
+.sc-tabela td.sc-op.is-emergencia, .sc-area .sc-estado.is-emergencia { background: #c62828; color: #fff; }
+.sc-estado { margin: 4px 0 0; padding: 4px 10px; border-radius: 4px; background: #eef2f5; color: var(--sc-texto); font-weight: 800; font-size: 12.5px; }
+.sc-tabela--hidromet td:first-child { text-align: left; }
+.sc-tabela--op tbody tr:nth-child(even) td { background: var(--sc-azul-claro); }
+.sc-tabela tr.is-critico td { font-weight: 700; }
+.sc-tabela tr.is-indisp td { color: var(--sc-fraco); }
+.sc-sobe { color: #0b7a3e; font-weight: 700; }
+.sc-desce { color: #c62828; font-weight: 700; }
+
+/* classificação pelas cotas (as cores do Chuva Agora e da propagação do Tietê–Pinheiros) */
+.sc-tabela td.sc-classe { font-weight: 900; font-size: 12px; text-transform: uppercase; }
+.sc-tabela td.sc-classe.is-normal { background: #4caf50; color: #fff; }
+.sc-tabela td.sc-classe.is-atencao { background: #f4b400; color: #2b2100; }
+.sc-tabela td.sc-classe.is-alerta { background: #ef8500; color: #fff; }
+.sc-tabela td.sc-classe.is-emergencia { background: #8e44ad; color: #fff; }
+.sc-tabela td.sc-classe.is-extravasamento { background: #f44336; color: #fff; }
+.sc-tabela td.sc-classe.is-sem { background: #9aa5ad; color: #fff; }
+
+/* notas e blocos */
+.sc-nota { margin: 4px 0 0; font-size: 10.5px; color: var(--sc-fraco); line-height: 1.35; }
+.sc-aviso { margin: 4px 0 0; font-size: 11px; color: #b45309; font-weight: 700; }
+.sc-nota-caixa { margin: 6px 0 0; padding: 5px 8px; background: #fdf1e2; border-left: 3px solid #ef8500; font-size: 11px; }
+.sc-obs { margin-top: 6px; padding: 5px 8px; border-left: 3px solid var(--sc-azul); background: #f6fafc; white-space: pre-wrap; font-size: 12.5px; }
+/* diagrama unifilar do Cantareira em fundo branco. O desenho é o do painel (tema escuro), com as cores
+   nos atributos fill/stroke (COR em painel_interativo/simbolos-unifilar.tsx): aqui elas são trocadas
+   por tons legíveis no branco, só no sumário (o painel não muda). Mudou COR lá, revisar aqui. */
+.sc-unifilar { border: 1px solid var(--sc-borda); border-radius: 8px; padding: 6px; background: #fff; }
+.sc-unifilar .un-svg { max-width: none; max-height: none; }
+.sc-unifilar svg [fill="#f2f7fc"] { fill: #1f2f39; } /* nomes */
+.sc-unifilar svg [stroke="#f2f7fc"] { stroke: #1f2f39; }
+.sc-unifilar svg [fill="#8fb3d9"] { fill: #5a6b78; } /* textos fracos */
+.sc-unifilar svg [fill="#4fc3f7"] { fill: #0b5d89; } /* valores */
+.sc-unifilar svg [fill="#b9ff4f"] { fill: #2e7d32; } /* chuva */
+.sc-unifilar svg [stroke="#b9ff4f"] { stroke: #2e7d32; }
+.sc-unifilar svg [fill="#ffb020"] { fill: #c25e00; } /* vazão descarregada */
+.sc-unifilar svg [stroke="#ffb020"] { stroke: #c25e00; }
+.sc-unifilar svg [fill="#5ee39a"] { fill: #1b8a4a; } /* volume subiu */
+.sc-unifilar svg [fill="#ff8a80"] { fill: #c62828; } /* volume desceu */
+.sc-unifilar svg [stroke="#7fd3ff"] { stroke: #2b8fcc; } /* túneis */
+.sc-unifilar svg [fill="#7fd3ff"] { fill: #2b8fcc; }
+.sc-unifilar svg [stroke="#9be7c4"] { stroke: #2e9e6e; } /* adução */
+.sc-unifilar svg [fill="#9be7c4"] { fill: #2e9e6e; }
+.sc-unifilar svg [stroke="#5fb4ff"] { stroke: #1f6fb5; } /* contornos dos símbolos */
+.sc-unifilar svg [fill="#5fb4ff"] { fill: #1f6fb5; }
+.sc-unifilar svg [fill="#35414e"] { fill: #fff; } /* fundo dos símbolos */
+.sc-unifilar svg [fill="#27313c"] { fill: #e6edf3; } /* parte vazia da represa */
+.sc-unifilar svg text[fill="#fff"] { fill: #0b2a40; } /* volume sobre a represa */
+.sc-unifilar svg .un-sombra { stroke: #fff; } /* contorno dos textos: claro no fundo branco */
+.sc-unifilar-modos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 2px 6px; }
+.sc-unifilar-modos button { border: 1px solid #c9d3da; border-radius: 6px; padding: 4px 10px; background: #f4f7f9; color: var(--sc-texto); font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.sc-unifilar-modos button.is-ativo { background: var(--sc-azul); border-color: var(--sc-azul); color: #fff; }
+.sc-unifilar-modos span { margin-left: auto; color: var(--sc-fraco); font-size: 11px; }
+/* programação informada pelo operador (nota 1 do modelo: diferente do observado) */
+.sc-tabela .sc-prog { font-style: italic; }
+.sc-tabela td.sc-prog { color: #7a4b00; }
+.sc-diagnostico { padding: 8px 12px; border: 1px solid var(--sc-borda); background: #f6fafc; }
+.sc-diag-rotulo { margin: 6px 0 2px; font-weight: 900; color: var(--sc-titulo); }
+.sc-diag-texto { min-height: 1.4em; margin-bottom: 8px; white-space: pre-wrap; }
+.sc-fontes { margin: 0 0 8px; padding-left: 22px; font-size: 12.5px; }
+.sc-notas { padding: 6px 10px; background: #fdf1e2; border-left: 3px solid #ef8500; font-size: 11.5px; }
+.sc-notas p { margin: 0 0 2px; }
+.sc-notas p:first-child { font-weight: 900; }
+
+/* ---- edição na tela (como nos sumários da Sala) */
+.sc-area [contenteditable="true"] { cursor: text; outline: none; }
+.sc-area [contenteditable="true"]:hover { box-shadow: inset 0 0 0 1px rgba(11, 93, 137, .35); }
+.sc-area [contenteditable="true"]:focus { background: #fff6bf !important; box-shadow: inset 0 0 0 2px #e0b428; }
+.sc-area [contenteditable="true"].is-editado { box-shadow: inset 3px 0 0 #e0b428; }
+.sc-area [contenteditable="true"][data-dica]:empty::before { content: attr(data-dica); color: #9aa4b2; font-style: italic; font-weight: 400; }
+.sc-etapa { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 3px 8px; border: 1px dashed #c08a2b; border-radius: 6px; background: #fff8ea; color: #8a5a00; font-size: 11px; font-weight: 600; }
+.sc-config { margin-top: 8px; padding: 6px 8px; border: 1px solid #dde4ea; border-radius: 6px; background: #fafcfd; font-size: 12px; }
+.sc-config summary { cursor: pointer; color: var(--sc-azul); font-weight: 700; }
+.sc-config form { margin-top: 8px; }
+
+/* ---- PDF: só as folhas, A4 retrato, cada uma numa página (o esquema do Boletim Diário) */
+@page sc { size: A4 portrait; margin: 0; }
+@media print {
+  body:has(.sc-area) { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body:has(.sc-area) :is(.acesso-topo, .acesso-menu, .acesso-rodape, .acesso-cabecalho, .acesso-pular, .acesso-subir) { display: none !important; }
+  body:has(.sc-area) :is(.acesso-app, .acesso-corpo, .acesso-conteudo) { display: block; min-height: 0; max-width: none; margin: 0; padding: 0; background: #fff; }
+  .sc-area .sem-imprimir { display: none !important; }
+  .sc-documento { padding: 0; overflow: visible; }
+  .sc-page { page: sc; width: 210mm; min-height: 0; margin: 0; box-shadow: none; padding: 5mm 11mm 5mm; font-size: 10.5px; }
+  .sc-page + .sc-page { break-before: page; }
+  .sc-area [contenteditable="true"], .sc-area .is-editado { box-shadow: none !important; background: none; }
+  .sc-area [contenteditable="true"][data-dica]:empty::before { content: ''; }
+  .sc-obs:empty { display: none; }
+  tr, .sc-header, .sc-sec-linha, .sc-diagnostico, .sc-notas, .sc-esquema, .sc-unifilar { break-inside: avoid; }
+  /* do diagnóstico executivo às notas: numa folha só (vai inteiro para a folha seguinte se não couber) */
+  .sc-bloco-final { break-inside: avoid; }
+  .sc-sec-linha { break-after: avoid; }
+  thead { display: table-header-group; }
+  .sc-header { padding-bottom: 3px; margin-bottom: 4px; }
+  .sc-header h1 { font-size: 20px; }
+  .sc-subtitulo, .sc-situacao-geral { font-size: 11px; margin-top: 2px; }
+  .sc-sec-linha { margin-top: 6px; margin-bottom: 3px; }
+  .sc-sec { font-size: 12px; padding: 3px 9px; }
+  .sc-tabela th, .sc-tabela td { padding: 1.5px 5px; font-size: 10px; }
+  .sc-tabela thead th { font-size: 9.5px; line-height: 1.15; }
+  .sc-tabela td.sc-classe { font-size: 9.5px; }
+  .sc-nota { font-size: 8px; margin-top: 1px; line-height: 1.2; }
+  .sc-nota-caixa, .sc-notas, .sc-aviso { font-size: 9px; }
+  .sc-esquema img { width: 100%; height: auto; }
+  .sc-unifilar { padding: 2px; }
+  .sc-unifilar .un-svg { height: 86mm; }
+  .sc-tabela--postos td:first-child, .sc-tabela--op td, .sc-tabela--pae td { white-space: nowrap; }
+  .sc-diagnostico { padding: 4px 10px; }
+  .sc-diag-rotulo { margin-top: 3px; }
+  .sc-diag-texto { margin-bottom: 4px; }
+  .sc-fontes { margin-bottom: 4px; }
+  .sc-obs { font-size: 10px; }
+  .sc-fontes { font-size: 9.5px; }
+  .sc-diag-texto, .sc-diag-rotulo { font-size: 10px; line-height: 1.3; }
+  .sc-notas { padding: 4px 8px; font-size: 8.5px; }
+}

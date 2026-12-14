@@ -39,9 +39,17 @@ type Base = { nome: string; x: number; y: number; ll?: [number, number]; municip
  * Posto do SIBH: `id` é o station_prefix_id (o que a consulta de medições usa) e
  * `radar` o posto de radar da bacia dele (a chuva dos gráficos ao clicar). O
  * nível (e a vazão, quando o posto mede) vai em (dx, dy); sem eles, no lugar
- * do valor do SSD do nó.
+ * do valor do SSD do nó. `pluvio`: o pluviômetro do SIBH no mesmo local (a
+ * chuva do posto no modo Chuva e na dica).
  */
-export type PostoSibh = { id: number; radar?: number; dx?: number; dy?: number; ancora?: Ancora };
+export type PostoSibh = { id: number; radar?: number; pluvio?: number; dx?: number; dy?: number; ancora?: Ancora };
+
+/**
+ * Situação de um posto pelas cotas de referência do SIBH (as do Chuva Agora), da
+ * menos para a mais grave; o valor `sibh-situacao:<id>` é a posição nesta lista.
+ */
+export const SITUACOES_POSTO = ['normal', 'atencao', 'alerta', 'emergencia', 'extravasamento'] as const;
+export type SituacaoPosto = (typeof SITUACOES_POSTO)[number];
 
 /**
  * Estação telemétrica da ANA (RJ e MG, onde o SIBH não chega): código da
@@ -112,6 +120,8 @@ export type Diagrama = {
   mapa?: { zoom?: { min: number; inicial: [number, number] }; hidrografia?: 'paraiba'; contorno?: 'paraiba' };
   /** botões de zoom e arrastar para mover (diagrama grande demais para a tela) */
   zoom?: boolean;
+  /** postos do SIBH coloridos pela situação nas cotas de referência (atenção, alerta, emergência, extravasamento) */
+  cotas?: boolean;
 };
 
 const { vazao, descarregada: desc, natural, captada } = VD;
@@ -439,6 +449,11 @@ export const ehPluviometro = (n: No): n is NoPluviometro => n.tipo === 'pluviome
 
 /** Nó de um posto do SIBH. */
 export type NoSibh = Exclude<No, { tipo: 'reservatorio' }> & { tipo: 'posto'; sibh: PostoSibh };
+
+/** Pluviômetros do SIBH de um diagrama: os nós de pluviômetro e os do mesmo local dos postos (`sibh.pluvio`), sem repetir. */
+export const pluviometrosDe = (d: Diagrama): number[] => [
+  ...new Set([...d.nos.filter(ehPluviometro).map((n) => n.pluvio), ...d.nos.filter(ehPostoSibh).flatMap((n) => (n.sibh.pluvio ? [n.sibh.pluvio] : []))]),
+];
 export const ehPostoSibh = (n: No): n is NoSibh => n.tipo === 'posto' && !!n.sibh;
 
 /** Postos do SIBH de todos os diagramas, por station_prefix_id (os únicos que a API consulta), com o radar da bacia. */

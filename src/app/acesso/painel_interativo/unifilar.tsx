@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ehPluviometro, ehPostoAna, ehPostoSibh, paresDoDiagrama, VD, type Diagrama, type No } from '@/conteudo/diagramas-unifilares';
+import { ehPostoAna, ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, VD, type Diagrama, type No } from '@/conteudo/diagramas-unifilares';
 import { BASES, type NomeBase } from './bases-mapa';
 import { DesenhoNoMapa } from './desenho-mapa';
 import { MapaUnifilar } from './mapa-unifilar';
-import { chavePosto, COR, ehClicavel, ESTILO_LINHA, Ponto, PontoRadar, Reservatorio, Rotulo, setas, SimboloRadar, TextoValor, type NoPostoClicavel } from './simbolos-unifilar';
+import { chavePosto, COR, COR_SITUACAO, ehClicavel, ESTILO_LINHA, Ponto, PontoRadar, Reservatorio, Rotulo, ROTULO_SITUACAO, setas, SimboloRadar, TextoValor, type NoPostoClicavel } from './simbolos-unifilar';
 import { COR_FAIXA, duracaoFluxo, semVazao, texto, valorDe, type Modo, type ValoresSsd } from './valores-ssd';
 
 /**
@@ -166,7 +166,8 @@ function useValoresSsd(d: Diagrama, data: string, tick: number) {
   const radares = useMemo(() => (d.radares ?? []).map((r) => r.id).join(','), [d]);
   const postos = useMemo(() => d.nos.filter(ehPostoSibh).map((n) => n.sibh.id).join(','), [d]);
   const ana = useMemo(() => d.nos.filter(ehPostoAna).map((n) => n.ana.codigo).join(','), [d]);
-  const pluvio = useMemo(() => d.nos.filter(ehPluviometro).map((n) => n.pluvio).join(','), [d]);
+  // nós de pluviômetro e os do mesmo local dos postos (Bacia do Piracicaba)
+  const pluvio = useMemo(() => pluviometrosDe(d).join(','), [d]);
   const ssd = useValores(`${api}?data=${data}&p=${pares}&t=${tick}`);
   // SIBH (radar, postos, pluviômetros) numa consulta; a telemetria da ANA, mais lenta, noutra
   const partes = [radares && `r=${radares}`, postos && `f=${postos}`, pluvio && `c=${pluvio}`].filter(Boolean);
@@ -218,6 +219,8 @@ function simbolosDe(d: Diagrama) {
     estrutura: nos.has('estrutura'),
     cidade: nos.has('cidade'),
     radar: !!d.radares?.length,
+    cotas: !!d.cotas,
+    chuvaPosto: d.nos.some((n) => ehPostoSibh(n) && !!n.sibh.pluvio),
   };
 }
 
@@ -285,6 +288,25 @@ function Legenda({ nota, comMapa, tem, variacao }: { nota: string; comMapa: bool
             <circle r="6" fill={COR.fundoSimbolo} stroke={COR.contorno} strokeWidth="1.6" />
           </svg>
           {textoPosto}
+        </span>
+      )}
+      {tem.cotas && (
+        <span>
+          Situação do posto (cotas do SIBH, as do Chuva Agora):
+          {SITUACOES_POSTO.map((k) => (
+            <span key={k} className="un-legenda-faixa">
+              <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden>
+                <circle r="5.5" fill={k === 'normal' ? COR.fundoSimbolo : COR_SITUACAO[k]} stroke={k === 'normal' ? COR.contorno : '#fff'} strokeWidth="1.4" />
+              </svg>
+              {ROTULO_SITUACAO[k]}
+            </span>
+          ))}
+        </span>
+      )}
+      {tem.chuvaPosto && (
+        <span>
+          <b style={{ color: COR.chuva }}>12,4 mm</b>
+          Chuva em 24 h no pluviômetro do posto (modo Chuva; 72 h e no mês na dica)
         </span>
       )}
       {tem.pluviometro && (
