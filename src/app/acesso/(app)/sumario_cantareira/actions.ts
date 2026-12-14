@@ -11,6 +11,7 @@ import {
   PERMISSAO_SUMARIO_CANTAREIRA,
   SALA_SUMARIO_CANTAREIRA,
   salvarEdicoes,
+  verDiagramaEm,
   salvarPostos,
   salvarReferenciasPae,
 } from '@/lib/acesso/sumario-cantareira';
@@ -71,6 +72,14 @@ export async function referenciaAcao(id: number, referencia: string): Promise<Re
   const ref = lerReferencia(String(referencia ?? ''));
   if (ref === null) return { erros: ['Informe a data e a hora de referência.'] };
   return fim(await alterarReferencia(a, Number(id) || 0, sala.id, ref, origem), 'Referência trocada; dados buscados de novo.', id);
+}
+
+/** Diagrama unifilar na situação de outra data e hora ("Ver situação em", campo datetime-local em Brasília). */
+export async function diagramaAcao(id: number, instante: string): Promise<Resultado> {
+  const { a, sala, origem } = await contexto();
+  const t = lerReferencia(String(instante ?? ''));
+  if (t === null) return { erros: ['Informe a data e a hora.'] };
+  return fim(await verDiagramaEm(a, Number(id) || 0, sala.id, t, origem), 'Diagrama atualizado.', id);
 }
 
 /** Todas as edições do documento de uma vez (chave → texto). */

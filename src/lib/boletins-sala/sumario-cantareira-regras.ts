@@ -98,6 +98,8 @@ export type Descargas = Coleta & { linhas: LinhaDescarga[] };
  */
 export type ValoresDiagrama = Coleta & {
   data: string;
+  /** instante da situação (ISO): a referência ou o escolhido em "Ver situação em" (sumários antigos: sem o campo, o dia) */
+  instante?: string;
   valores: Record<string, { valor: number; data: string; hora?: string } | null>;
 };
 

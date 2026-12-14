@@ -15,7 +15,7 @@ import {
 } from '@/conteudo/sumario-cantareira';
 import { auditar } from '../auditoria';
 import type { Acl } from '../auth/acl';
-import { coletarSecao, coletarTudo, type ContextoColeta } from '../boletins-sala/sumario-cantareira';
+import { coletarDiagrama, coletarSecao, coletarTudo, type ContextoColeta } from '../boletins-sala/sumario-cantareira';
 import { dataHoraBr, type DadosSumario } from '../boletins-sala/sumario-cantareira-regras';
 import { query, queryOne } from '../db';
 import type { Origem } from '../requisicao';
@@ -287,6 +287,31 @@ export async function alterarReferencia(a: Acl, id: number, salaId: number, ref:
     entidade: 'sumario_cantareira',
     entidadeId: id,
     descricao: `Sumário Cantareira: referência ${dataHoraBr(s.referencia.getTime())} → ${dataHoraBr(ref)} (dados coletados de novo)`,
+    ip: origem.ip,
+    userAgent: origem.userAgent,
+  });
+  return [];
+}
+
+/** O diagrama do rascunho na situação de outro instante ("Ver situação em"); o resto do sumário fica como está. */
+export async function verDiagramaEm(a: Acl, id: number, salaId: number, instante: number, origem: Origem): Promise<string[]> {
+  const { s, erro } = await rascunho(a, id, salaId);
+  if (!s) return [erro!];
+  if (instante > Date.now() + 5 * 60_000) return ['A data e a hora não podem estar no futuro.'];
+  const diagrama = await coletarDiagrama(instante);
+  await query(`UPDATE sumario_cantareira SET dados = dados || $2::jsonb, atualizado_por = $3, atualizado_em = now() WHERE id = $1`, [
+    id,
+    JSON.stringify({ diagrama }),
+    a.usuario.id,
+  ]);
+  await auditar({
+    usuario: autorDe(a),
+    salaId,
+    modulo: 'boletins',
+    acao: 'editar',
+    entidade: 'sumario_cantareira',
+    entidadeId: id,
+    descricao: `Sumário Cantareira de ${dataHoraBr(s.referencia.getTime())}: diagrama unifilar na situação de ${dataHoraBr(instante)}`,
     ip: origem.ip,
     userAgent: origem.userAgent,
   });

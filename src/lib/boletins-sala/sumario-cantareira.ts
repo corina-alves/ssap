@@ -1,8 +1,8 @@
 import 'server-only';
 import { DIAGRAMAS_UNIFILARES, ehPostoSibh, paresDoDiagrama } from '@/conteudo/diagramas-unifilares';
 import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
-import { leiturasPostos } from '../hidrologia/cantareira-operacao';
-import { chuvaRadarDia, pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
+import { horaSp, inicioDiaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
+import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
 import { chuvaPrevistaGrade, FONTE as FONTE_OPENMETEO } from '../integracoes/openmeteo';
@@ -230,33 +230,63 @@ async function descargas(ref: number): Promise<Descargas> {
 
 // ---------------------------------------------------------------- diagrama unifilar do Sistema Cantareira
 
+/** Leitura de posto mais velha que isto (antes do instante do diagrama) fica de fora ("—"). */
+const JANELA_POSTO_MS = 3 * HORA;
+
 /**
- * Os valores do diagrama do Cantareira do Painel de Segurança Hídrica no dia da
- * referência, pelas mesmas consultas (e caches) dele: SSD, chuva do dia por
- * radar e nível e vazão dos postos do SIBH. SIBH fora não derruba o SSD.
+ * Os valores do diagrama do Cantareira do Painel de Segurança Hídrica num
+ * instante (a referência do sumário ou o "Ver situação em" do diagrama):
+ *   SSD      médias do dia do instante (as do painel, mesmo cache);
+ *   radar    chuva somada de 00h do dia até o instante;
+ *   postos   nível e vazão da última leitura até o instante (de até 3 h antes).
+ * SIBH fora não derruba o SSD.
  */
-async function diagrama(ref: number): Promise<ValoresDiagrama> {
+async function diagrama(instante: number): Promise<ValoresDiagrama> {
   const d = DIAGRAMAS_UNIFILARES.cantareira!;
-  const data = diaSp(ref);
+  const t = Math.min(instante, Date.now());
+  const data = diaSp(t);
   const pares = paresDoDiagrama(d).map((p) => p.split(':').map(Number) as [number, number]);
-  const [ssd, radar, postos] = await Promise.all([
+  const radares = [...new Set((d.radares ?? []).map((r) => r.id))].sort((a, b) => a - b);
+  const postos = [...new Set(d.nos.filter(ehPostoSibh).map((n) => n.sibh.id))].sort((a, b) => a - b);
+  const ini = inicioDiaSp(data);
+  // instante em passos de 10 min: pedidos iguais no mesmo intervalo usam o mesmo cache
+  const passo = Math.floor(t / 600_000);
+  const chaveR = `diagrama-radar:${passo}:${radares.join(',')}`;
+  const chaveP = `diagrama-postos:${passo}:${postos.join(',')}`;
+  const [ssd, med] = await Promise.all([
     valoresDiagrama(pares, data),
-    chuvaRadarDia(
-      (d.radares ?? []).map((r) => r.id),
-      data,
-    ).catch(() => null),
-    leiturasPostos(
-      d.nos.filter(ehPostoSibh).map((n) => n.sibh.id),
-      data,
-    ).catch(() => null),
+    medicoes(SERVICO, {
+      [chaveR]: { ids: radares, ini, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 },
+      [chaveP]: { ids: postos, ini: t - JANELA_POSTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 },
+    }).catch(() => null),
   ]);
+  const valores: ValoresDiagrama['valores'] = { ...ssd };
+  const medR = med?.[chaveR] ?? null;
+  const medP = med?.[chaveP] ?? null;
+  for (const id of radares) {
+    const c = somaChuva(medR, id, ini, t);
+    valores[`radar:${id}`] = c ? { valor: c.mm, data, hora: horaSp(c.ultima) } : null;
+  }
+  for (const id of postos) {
+    const ls = leiturasDe(medP, id);
+    for (const qual of ['nivel', 'vazao'] as const) {
+      const u = ls.filter((l) => l[qual] !== null).at(-1);
+      valores[`sibh-${qual}:${id}`] = u ? { valor: u[qual]!, data: diaSp(u.t), hora: horaSp(u.t) } : null;
+    }
+  }
   const vazio = Object.values(ssd).every((x) => !x);
-  const falhas = [vazio && `${FONTE_SSD} sem dados`, (radar === null || postos === null) && `${FONTE_SIBH} indisponível (postos e radar sem valor)`].filter(Boolean);
+  const falhas = [vazio && `${FONTE_SSD} sem dados`, (medR === null || medP === null) && `${FONTE_SIBH} indisponível (postos e radar sem valor)`].filter(Boolean);
   return {
     ...coleta(`${FONTE_SSD} · ${FONTE_SIBH}`, !vazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
     data,
-    valores: { ...ssd, ...radar, ...postos },
+    instante: new Date(t).toISOString(),
+    valores,
   };
+}
+
+/** O diagrama num instante escolhido pelo operador ("Ver situação em"), com prazo. */
+export function coletarDiagrama(instante: number): Promise<ValoresDiagrama> {
+  return comPrazo(diagrama(instante), `${FONTE_SSD} · ${FONTE_SIBH}`, { data: diaSp(instante), instante: new Date(instante).toISOString(), valores: {} });
 }
 
 // ---------------------------------------------------------------- entrada
@@ -278,10 +308,7 @@ export function coletarSecao(secao: Secao, ref: number, ctx: ContextoColeta): Pr
     case 'descargas':
       return comPrazo(descargas(ref), FONTE_SSD, { linhas: [] });
     case 'diagrama':
-      return comPrazo(diagrama(ref), `${FONTE_SSD} · ${FONTE_SIBH}`, {
-        data: diaSp(ref),
-        valores: {},
-      });
+      return coletarDiagrama(ref);
     case 'pae':
       // da configuração (sem API): guardada no sumário como estava na coleta
       return Promise.resolve({

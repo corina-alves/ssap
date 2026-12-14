@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
 import type { PostoJusante, ReferenciaPae } from '@/conteudo/sumario-cantareira';
 import type { DadosSumario } from '@/lib/boletins-sala/sumario-cantareira-regras';
-import { atualizarAcao, referenciaAcao, salvarEdicoesAcao, type Resultado } from './actions';
+import { atualizarAcao, diagramaAcao, referenciaAcao, salvarEdicoesAcao, type Resultado } from './actions';
 import { DocumentoSumario } from './documento';
 
 /**
@@ -91,6 +91,11 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
     if (!(await salvarSePreciso())) return;
     await rodar('Buscando nas APIs…', () => referenciaAcao(id, referencia));
   }
+  /** Diagrama em outra data e hora ("Ver situação em"): grava o que foi digitado e busca o diagrama nela. */
+  async function verDiagrama(campo: string) {
+    if (!(await salvarSePreciso())) return;
+    await rodar('Buscando nas APIs…', () => diagramaAcao(id, campo));
+  }
   async function gerarPdf() {
     if (!(await salvarSePreciso())) return;
     window.print();
@@ -165,6 +170,7 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
           editavel={editavel}
           acoes={{
             aoAtualizar: editavel ? (s) => void atualizar(s) : undefined,
+            aoVerDiagrama: editavel ? (c) => void verDiagrama(c) : undefined,
             ocupado: !!ocupado,
           }}
           config={{ id, postosAtuais, postosDisponiveis, paeAtual }}

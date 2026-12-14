@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DesenhoUnifilar, MODOS, type Modo, type ValoresSsd } from '@/app/acesso/painel_interativo/unifilar';
 import { DIAGRAMAS_UNIFILARES, ehPostoSibh, VD, type Diagrama } from '@/conteudo/diagramas-unifilares';
 
@@ -36,23 +36,105 @@ const DIAGRAMA_SUMARIO: Diagrama = {
   }),
 };
 
+const HORA = 3_600_000;
+/** Instante → "2026-12-14T13:00" (Brasília), para o campo de data e hora. */
+const paraCampo = (ms: number) => new Date(ms - 3 * HORA).toISOString().slice(0, 16);
+/** Instante → "14/12/2026 13:00" (Brasília). */
+const dataHora = (ms: number) => {
+  const c = paraCampo(ms);
+  return `${c.slice(8, 10)}/${c.slice(5, 7)}/${c.slice(0, 4)} ${c.slice(11, 16)}`;
+};
+
+/**
+ * Data e hora da situação mostrada no diagrama (sai no PDF) e, no rascunho, o
+ * "Ver situação em" dos diagramas do SIBH: escolher outra data e hora busca o
+ * diagrama de novo nela (o resto do sumário fica).
+ */
+function SituacaoEm({ instanteMs, rotulo, aoVer, ocupado }: { instanteMs: number | null; rotulo: string; aoVer?: (campo: string) => void; ocupado?: boolean }) {
+  const [aberto, setAberto] = useState(false);
+  const [campo, setCampo] = useState(() => paraCampo(instanteMs ?? Date.now()));
+  const caixa = useRef<HTMLDivElement>(null);
+  // fecha ao clicar fora
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => !caixa.current?.contains(e.target as Node) && setAberto(false);
+    document.addEventListener('mousedown', fora);
+    return () => document.removeEventListener('mousedown', fora);
+  }, [aberto]);
+  const selo = (
+    <>
+      <span>Situação em {rotulo}</span>
+      <i className="bi bi-calendar3 sem-imprimir" aria-hidden />
+    </>
+  );
+  return (
+    <div className="sc-sit-em" ref={caixa}>
+      {aoVer ? (
+        <button type="button" className="sc-sit-em-selo" onClick={() => setAberto((a) => !a)} aria-expanded={aberto} disabled={ocupado} title="Ver o diagrama em outra data e hora">
+          {selo}
+        </button>
+      ) : (
+        <span className="sc-sit-em-selo">{selo}</span>
+      )}
+      {aberto && aoVer && (
+        <div className="sc-sit-em-janela sem-imprimir" role="dialog" aria-label="Ver situação em">
+          <label htmlFor="sc-sit-em-campo">Ver situação em:</label>
+          <input id="sc-sit-em-campo" type="datetime-local" value={campo} max={paraCampo(Date.now())} onChange={(e) => setCampo(e.target.value)} />
+          <div className="sc-sit-em-botoes">
+            <button type="button" className="sc-sit-em-agora" onClick={() => setCampo(paraCampo(Date.now()))}>
+              Agora
+            </button>
+            <button
+              type="button"
+              className="sc-sit-em-aplicar"
+              disabled={!campo || ocupado}
+              onClick={() => {
+                setAberto(false);
+                aoVer(campo);
+              }}
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * O diagrama unifilar do Sistema Cantareira do Painel de Segurança Hídrica,
- * com os valores gravados no sumário (os do dia da referência): o mesmo
- * desenho, sem nova consulta às APIs. Os botões (só na tela) trocam o que ele
- * mostra; o PDF sai como estiver na tela.
+ * com os valores gravados no sumário (os do instante da situação): o mesmo
+ * desenho, sem nova consulta às APIs. Os botões de modo (só na tela) trocam o
+ * que ele mostra; o PDF sai como estiver na tela.
  */
-export function DiagramaCantareira({ data, valores }: { data: string; valores: ValoresSsd }) {
+export function DiagramaCantareira({
+  data,
+  valores,
+  instanteMs,
+  aoVer,
+  ocupado,
+}: {
+  data: string;
+  valores: ValoresSsd;
+  /** instante da situação (null: sumário antigo, só o dia) */
+  instanteMs: number | null;
+  aoVer?: (campo: string) => void;
+  ocupado?: boolean;
+}) {
   const [modo, setModo] = useState<Modo>('vazao');
+  const rotulo = instanteMs !== null ? dataHora(instanteMs) : data.split('-').reverse().join('/');
   return (
     <div className="sc-unifilar">
-      <div className="sc-unifilar-modos sem-imprimir" role="group" aria-label="O que mostrar no diagrama">
-        {MODOS.map((m) => (
-          <button key={m.modo} type="button" className={modo === m.modo ? 'is-ativo' : ''} aria-pressed={modo === m.modo} onClick={() => setModo(m.modo)}>
-            <i className={`bi ${m.icone}`} /> {m.rotulo}
-          </button>
-        ))}
-        <span>O PDF sai com o que estiver escolhido aqui.</span>
+      <div className="sc-unifilar-topo">
+        <div className="sc-unifilar-modos sem-imprimir" role="group" aria-label="O que mostrar no diagrama">
+          {MODOS.map((m) => (
+            <button key={m.modo} type="button" className={modo === m.modo ? 'is-ativo' : ''} aria-pressed={modo === m.modo} onClick={() => setModo(m.modo)}>
+              <i className={`bi ${m.icone}`} /> {m.rotulo}
+            </button>
+          ))}
+        </div>
+        <SituacaoEm key={instanteMs ?? data} instanteMs={instanteMs} rotulo={rotulo} aoVer={aoVer} ocupado={ocupado} />
       </div>
       <div className="sc-unifilar-desenho">
         <DesenhoUnifilar d={DIAGRAMA_SUMARIO} valores={valores} data={data} modo={modo} classe="un-svg sc-unifilar-svg" />

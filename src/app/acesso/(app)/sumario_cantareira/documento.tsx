@@ -128,7 +128,7 @@ function pontosRadarTexto(a: AreaChuva): string {
 
 // ---------------------------------------------------------------- peças
 
-type Acoes = { aoAtualizar?: (secao: string) => void; ocupado: boolean };
+type Acoes = { aoAtualizar?: (secao: string) => void; aoVerDiagrama?: (campo: string) => void; ocupado: boolean };
 
 /** Título de seção (editável) com o botão de atualizar a seção, só na tela. */
 function TituloSecao({ k, texto, secao, acoes, leve }: { k: string; texto: string; secao?: string; acoes: Acoes; leve?: string }) {
@@ -548,12 +548,20 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <Observacao k="obs:descargas" />
 
           <TituloSecao k="titulo.diagrama" texto="DIAGRAMA UNIFILAR E SITUAÇÃO GERAL DA BACIA DO RIO PIRACICABA" secao="diagrama" acoes={acoes} />
-          {diagrama ? <DiagramaCantareira data={diagrama.data} valores={diagrama.valores} /> : null}
+          {diagrama ? (
+            <DiagramaCantareira
+              data={diagrama.data}
+              valores={diagrama.valores}
+              instanteMs={diagrama.instante ? Date.parse(diagrama.instante) : null}
+              aoVer={acoes.aoVerDiagrama}
+              ocupado={acoes.ocupado}
+            />
+          ) : null}
           <Ed
             k="diagrama.legenda"
             tag="p"
             className="sc-nota"
-            auto={`Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${diagrama ? ` com os valores de ${diaBr(diagrama.data)}` : ''}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`}
+            auto={`Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${diagrama ? ` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}` : ''}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`}
           />
           <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />
         </section>

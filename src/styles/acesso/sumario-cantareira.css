@@ -123,10 +123,29 @@
 .sc-unifilar svg [fill="#27313c"] { fill: #e6edf3; } /* parte vazia da represa */
 .sc-unifilar svg text[fill="#fff"] { fill: #0b2a40; } /* volume sobre a represa */
 .sc-unifilar svg .un-sombra { stroke: #fff; } /* contorno dos textos: claro no fundo branco */
-.sc-unifilar-modos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 2px 6px; }
+.sc-unifilar-topo { display: flex; align-items: flex-start; gap: 8px; padding: 2px 2px 6px; }
+.sc-unifilar-modos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .sc-unifilar-modos button { border: 1px solid #c9d3da; border-radius: 6px; padding: 4px 10px; background: #f4f7f9; color: var(--sc-texto); font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .sc-unifilar-modos button.is-ativo { background: var(--sc-azul); border-color: var(--sc-azul); color: #fff; }
-.sc-unifilar-modos span { margin-left: auto; color: var(--sc-fraco); font-size: 11px; }
+/* "Situação em" do diagrama, como nos diagramas do SIBH: selo no alto à direita (sai no PDF) e, no rascunho, a janela de escolher a data e a hora */
+.sc-sit-em { position: relative; margin-left: auto; }
+.sc-sit-em-selo {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid #e3e8ee; border-radius: 8px; background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 30, 45, .12); color: var(--sc-texto); font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase;
+}
+button.sc-sit-em-selo { cursor: pointer; }
+button.sc-sit-em-selo:hover { border-color: var(--sc-azul); }
+.sc-sit-em-selo i { color: var(--sc-azul); font-size: 14px; }
+.sc-sit-em-janela {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 240px; padding: 12px; border: 1px solid #e3e8ee; border-radius: 10px;
+  background: #fff; box-shadow: 0 8px 24px rgba(15, 30, 45, .18);
+}
+.sc-sit-em-janela label { display: block; margin-bottom: 6px; color: var(--sc-fraco); font-size: 11px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; }
+.sc-sit-em-janela input { width: 100%; padding: 6px 8px; border: 1px solid #c9d3da; border-radius: 6px; font: inherit; font-size: 13px; }
+.sc-sit-em-botoes { display: flex; gap: 6px; margin-top: 10px; }
+.sc-sit-em-aplicar { border: 0; border-radius: 6px; padding: 7px 14px; background: var(--sc-azul); color: #fff; font-weight: 700; cursor: pointer; }
+.sc-sit-em-aplicar:disabled { opacity: .55; cursor: default; }
+.sc-sit-em-agora { border: 1px solid #c9d3da; border-radius: 6px; padding: 7px 12px; background: #f4f7f9; color: var(--sc-texto); font-weight: 700; cursor: pointer; }
 /* programação informada pelo operador (nota 1 do modelo: diferente do observado) */
 .sc-tabela .sc-prog { font-style: italic; }
 .sc-tabela td.sc-prog { color: #7a4b00; }
@@ -179,6 +198,8 @@
   .sc-nota-caixa, .sc-notas, .sc-aviso { font-size: 9px; }
   .sc-esquema img { width: 100%; height: auto; }
   .sc-unifilar { padding: 2px; }
+  .sc-unifilar-topo { padding: 0 0 2px; }
+  .sc-sit-em-selo { padding: 2px 8px; box-shadow: none; font-size: 9px; }
   .sc-unifilar .un-svg { height: 86mm; }
   .sc-tabela--postos td:first-child, .sc-tabela--op td, .sc-tabela--pae td { white-space: nowrap; }
   .sc-diagnostico { padding: 4px 10px; }
