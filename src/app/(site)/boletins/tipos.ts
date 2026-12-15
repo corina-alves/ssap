@@ -46,6 +46,12 @@ export const TIPOS_PUBLICOS = {
       texto: 'Sumário Executivo do dia, fechado das 07h às 07h e gerado automaticamente com dados do SIBH, da Open-Meteo e da Copel.',
     },
   },
+  // Feito em /acesso/sumario_cantareira; o PDF é cadastrado e publicado como os outros sumários.
+  cantareira: {
+    titulo: 'Sumário Executivo Sistema Cantareira',
+    descricao: 'Sumários executivos do Sistema Cantareira: operação dos reservatórios, descargas e condições dos postos a jusante nas bacias PCJ.',
+    tipos: ['sumario-cantareira'],
+  },
 } as const;
 
 export type TipoPublico = keyof typeof TIPOS_PUBLICOS;

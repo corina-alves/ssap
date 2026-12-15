@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emControleDeCheias, estadoDoSistema, gradePrevisao, PAE_PADRAO, POSTOS_JUSANTE_PADRAO, situacaoOperacao } from '../src/conteudo/sumario-cantareira';
+import { emControleDeCheias, estadoDoSistema, gradePrevisao, linhasPae, PAE_PADRAO, POSTOS_JUSANTE_PADRAO, situacaoOperacao } from '../src/conteudo/sumario-cantareira';
 import {
   cotaReferencia,
   dataHoraBr,
@@ -210,11 +210,11 @@ test('diagnóstico: situação atual no modelo da Sala (operação, descargas, u
     Date.parse('2026-12-15T07:00:00-03:00'),
   );
   assert.deepEqual(t.situacao.split('\n'), [
-    'Às 07h do dia 15/12/2026, o Sistema Cantareira encontra-se em Operação em Atenção, com Cachoeira e Paiva Castro acima das respectivas cotas-alvo, enquanto Atibainha permanece em Operação Normal. As vazões descarregadas permanecem em 0,25 m³/s em Jaguari/Jacareí, 0,13 m³/s em Cachoeira, 0,12 m³/s em Atibainha e 0,10 m³/s em Paiva Castro, sem alteração em relação ao dia anterior.',
+    'Às 07h do dia 15/12/2026, o Sistema Cantareira encontra-se em Operação em Atenção, com Cachoeira e Paiva Castro acima das respectivas cotas-alvo, enquanto Jaguari/Jacareí e Atibainha permanecem em Operação Normal. As vazões descarregadas permanecem em 0,25 m³/s em Jaguari/Jacareí, 0,13 m³/s em Cachoeira, 0,12 m³/s em Atibainha e 0,10 m³/s em Paiva Castro, sem alteração em relação ao dia anterior.',
     'Na bacia do Piracicaba, 2 postos encontram-se em situação de extravasamento: Atibaia – Centro, com tendência de queda, e Piracicaba – Parque da Rua do Porto, com tendência de subida. Além disso, 1 posto encontra-se em situação de emergência: Itatiba – Bairro da Ponte, com tendência de queda.',
     'Na bacia do Capivari, 1 posto encontra-se em situação de emergência: Rio Capivari Sabesp Monte Mor, com tendência de subida.',
     'Na bacia do Jundiaí, nenhum posto encontra-se em situação de extravasamento ou de emergência.',
-    'As condições dos reservatórios, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação.',
+    'As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.',
   ]);
 });
 
@@ -222,10 +222,43 @@ test('diagnóstico: fora do período de controle de cheias e sem dados, sem text
   const julho = textosDiagnostico({}, Date.parse('2026-07-14T07:30:00-03:00'));
   assert.equal(
     julho.situacao,
-    'Às 07h30 do dia 14/07/2026, o Sistema Cantareira está fora do período de controle de cheias (outubro a junho, Res. Conjunta ANA/DAEE nº 614/2010).\nAs condições dos reservatórios, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação.',
+    'Às 07h30 do dia 14/07/2026, o Sistema Cantareira está fora do período de controle de cheias (outubro a junho, Res. Conjunta ANA/DAEE nº 614/2010).\nAs condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.',
   );
   assert.equal(
     textosDiagnostico({}).situacao,
-    'As condições dos reservatórios, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação.',
+    'As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.',
   );
+});
+
+test('referências do PAE: as 4 barragens na ordem do modelo; Jaguari/Jacareí com meta de 95,1% e cota-alvo pela Res. 614/2010', () => {
+  assert.deepEqual(
+    PAE_PADRAO.map((p) => p.space),
+    [20, 15, 12, 22],
+  );
+  // sumário gravado antes da inclusão do Jaguari/Jacareí (só as 3 barragens)
+  const antigas = PAE_PADRAO.filter((p) => p.space !== 20).map((p) => ({ ...p, meta: 50 }));
+  const linhas = linhasPae(antigas);
+  assert.deepEqual(linhas[0], { nome: 'Jaguari/Jacareí', space: 20, meta: 95.1, cotaAlvo: 844 });
+  assert.deepEqual(
+    linhas.slice(1).map((p) => [p.space, p.meta]),
+    [
+      [15, 50],
+      [12, 50],
+      [22, 50],
+    ],
+  );
+  // sumário ainda sem a coleta: as 4 linhas, sem meta nem cota-alvo
+  assert.deepEqual(
+    linhasPae(undefined).map((p) => [p.space, p.meta, p.cotaAlvo]),
+    [
+      [20, null, null],
+      [15, null, null],
+      [12, null, null],
+      [22, null, null],
+    ],
+  );
+  // cota-alvo = nível máximo normal (844,00 m): Normal até ele, Emergência acima, sem faixa de Atenção
+  assert.equal(situacaoOperacao(838.82, 844, 844), 'normal');
+  assert.equal(situacaoOperacao(844, 844, 844), 'normal');
+  assert.equal(situacaoOperacao(844.2, 844, 844), 'emergencia');
 });

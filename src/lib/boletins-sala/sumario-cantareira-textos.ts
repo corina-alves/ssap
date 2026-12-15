@@ -1,4 +1,4 @@
-import { emControleDeCheias, estadoDoSistema, NIVEL_MAXIMO_NORMAL, RES_614, ROTULO_OPERACAO, situacaoOperacao, type SituacaoOperacao } from '@/conteudo/sumario-cantareira';
+import { emControleDeCheias, estadoDoSistema, linhasPae, NIVEL_MAXIMO_NORMAL, RES_614, ROTULO_OPERACAO, situacaoOperacao, type SituacaoOperacao } from '@/conteudo/sumario-cantareira';
 import type { DadosSumario, LinhaDescarga, LinhaPosto } from './sumario-cantareira-regras';
 
 /**
@@ -35,7 +35,7 @@ type Operacao = { nome: string; sit: SituacaoOperacao | null; cota: number | nul
 
 /**
  * Situação de operação de cada barragem da tabela de referências e do Sistema
- * (o mais grave; Jaguari-Jacareí só pelo nível máximo normal), com a cota
+ * (o mais grave; barragem sem cota-alvo só pelo nível máximo normal), com a cota
  * atual do Sistema Produtor e a cota-alvo gravada no sumário. foraDoPeriodo:
  * referência de julho a setembro (a resolução vale de outubro a junho).
  */
@@ -43,13 +43,12 @@ function operacao(d: DadosSumario, referenciaMs?: number) {
   const mes = referenciaMs === undefined ? null : Number(new Date(referenciaMs - 3 * 3_600_000).toISOString().slice(5, 7));
   if (mes !== null && !emControleDeCheias(mes)) return { foraDoPeriodo: true, estado: null, linhas: [] as Operacao[] };
   const cotaDe = (space: number) => d.reservatorios?.linhas.find((r) => r.space === space)?.cota?.valor ?? null;
-  const linhas: Operacao[] = (d.pae?.linhas ?? []).map((p) => {
+  // as 4 barragens (Jaguari/Jacareí sem cota-alvo informada decide só pelo nível máximo normal)
+  const linhas: Operacao[] = linhasPae(d.pae?.linhas).map((p) => {
     const cota = cotaDe(p.space);
     const maxNormal = NIVEL_MAXIMO_NORMAL[p.space] ?? null;
     return { nome: p.nome, sit: situacaoOperacao(cota, p.cotaAlvo, maxNormal), cota, alvo: p.cotaAlvo, maxNormal };
   });
-  const jaguari = situacaoOperacao(cotaDe(20), null, NIVEL_MAXIMO_NORMAL[20] ?? null);
-  if (jaguari) linhas.push({ nome: 'Jaguari/Jacareí', sit: jaguari, cota: cotaDe(20), alvo: null, maxNormal: NIVEL_MAXIMO_NORMAL[20] ?? null });
   return { foraDoPeriodo: false, estado: estadoDoSistema(linhas.map((l) => l.sit)), linhas };
 }
 

@@ -157,12 +157,28 @@ export const ESQUEMA_IMAGEM = '/acesso/sumario_cantareira/esquema-reservatorios-
  */
 export type ReferenciaPae = { nome: string; space: number; meta: number | null; cotaAlvo: number | null };
 export const CHAVE_PAE = 'sumario-cantareira.pae';
-/** Valores do modelo enviado pela Sala em 14/12/2026 (tabela de 11/12/2026), até o operador mudar. */
+/**
+ * Valores do modelo enviado pela Sala em 14/12/2026 (tabela de 11/12/2026), até o operador mudar.
+ * Jaguari/Jacareí entrou a pedido da Sala em 15/12/2026: meta de 95,1% informada pela Sala;
+ * cota-alvo pela Res. 614/2010, que não fixa cota máxima operacional para ele (art. 1º, §3º;
+ * Anexo 1, item 3, só Cachoeira, Atibainha e Paiva Castro): o nível máximo normal do
+ * Anexo 1 (844,00 m).
+ */
 export const PAE_PADRAO: ReferenciaPae[] = [
+  { nome: 'Jaguari/Jacareí', space: 20, meta: 95.1, cotaAlvo: 844.0 },
   { nome: 'Cachoeira', space: 15, meta: 68.6, cotaAlvo: 819.23 },
   { nome: 'Atibainha', space: 12, meta: 81.7, cotaAlvo: 786.72 },
   { nome: 'Paiva Castro', space: 22, meta: 72.9, cotaAlvo: 744.38 },
 ];
+
+/**
+ * Linhas da tabela de referências na ordem de PAE_PADRAO: as gravadas no
+ * sumário; a barragem que o sumário não gravou (sumário anterior à inclusão
+ * dela) sai com os valores padrão; sumário ainda sem a coleta, sem meta nem
+ * cota-alvo.
+ */
+export const linhasPae = (gravadas: ReferenciaPae[] | undefined): ReferenciaPae[] =>
+  PAE_PADRAO.map((p) => gravadas?.find((g) => g.space === p.space) ?? (gravadas?.length ? p : { ...p, meta: null, cotaAlvo: null }));
 
 /**
  * Resolução Conjunta ANA/DAEE nº 614, de 09/11/2010 (condições de operação do

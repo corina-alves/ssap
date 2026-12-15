@@ -31,6 +31,8 @@ import type { Origem } from '../requisicao';
 export const SALA_SUMARIO_CANTAREIRA = 'alfredo-pisani';
 /** Quem elabora o sumário (o mesmo dos outros sumários executivos). */
 export const PERMISSAO_SUMARIO_CANTAREIRA = 'criar_boletim';
+/** Tipo de boletim em que o PDF é cadastrado e publicado no site (/boletins/cantareira). */
+export const TIPO_SUMARIO_CANTAREIRA = 'sumario-cantareira';
 
 /**
  * O que o operador mudou no documento, por célula ou bloco de texto (chave →

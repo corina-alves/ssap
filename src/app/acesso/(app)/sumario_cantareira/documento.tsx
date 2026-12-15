@@ -6,8 +6,8 @@ import {
   ESQUEMA_IMAGEM,
   localDoPosto,
   estadoDoSistema,
+  linhasPae as linhasPaeDe,
   NIVEL_MAXIMO_NORMAL,
-  PAE_PADRAO,
   RES_614,
   RESERVATORIOS,
   ROTULO_OPERACAO,
@@ -244,11 +244,12 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
     const l = reservatorios?.linhas.find((r) => r.space === p.space);
     return situacaoOperacao(valeNumero(`${k}:cota-atual`, l?.cota?.valor ?? null), valeNumero(`${k}:alvo`, p.cotaAlvo), NIVEL_MAXIMO_NORMAL[p.space] ?? null);
   };
-  // referências do PAE: as gravadas no sumário (ou as barragens do modelo, ainda sem valores)
-  const linhasPae: ReferenciaPae[] = pae?.linhas.length ? pae.linhas : PAE_PADRAO.map((p) => ({ ...p, meta: null, cotaAlvo: null }));
-  // estado do Sistema: o do reservatório mais grave; Jaguari-Jacareí (sem cota-alvo na tabela) entra só pelo nível máximo normal
-  const jaguari = reservatorios?.linhas.find((r) => r.space === 20);
-  const estadoSistema = noPeriodo ? estadoDoSistema([...linhasPae.map(situacaoDe), situacaoOperacao(jaguari?.cota?.valor ?? null, null, NIVEL_MAXIMO_NORMAL[20] ?? null)]) : null;
+  // referências do PAE: as 4 barragens, com os valores gravados no sumário (a que o sumário não gravou sai com os valores padrão)
+  const linhasPae: ReferenciaPae[] = linhasPaeDe(pae?.linhas);
+  // Jaguari/Jacareí: a Res. 614/2010 não fixa cota máxima operacional para ele; cota-alvo igual ao nível máximo normal (nota abaixo da tabela)
+  const jaguariSemEspera = linhasPae.find((p) => p.space === 20 && p.cotaAlvo === NIVEL_MAXIMO_NORMAL[20]);
+  // estado do Sistema: o do reservatório mais grave; sem cota-alvo, a barragem entra só pelo nível máximo normal
+  const estadoSistema = noPeriodo ? estadoDoSistema(linhasPae.map(situacaoDe)) : null;
   const autoEstado = `Estado de Operação do Sistema Cantareira para Controle de Cheias: ${estadoSistema ? ROTULO_OPERACAO[estadoSistema] : 'sem dados para definir'}`;
   const dataArmazenamento = reservatorios?.linhas
     .filter((l) => linhasPae.some((p) => p.space === l.space))
@@ -429,19 +430,19 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="pae.fonte"
             tag="p"
             className="sc-nota"
-            auto={`${noPeriodo ? `Situação (${RES_614}, arts. 3º a 5º): Operação Normal, cota atual igual ou abaixo da cota-alvo (nível de água máximo operacional do mês, definido pelo antigo DAEE); em Atenção, entre a cota-alvo e o nível máximo normal; em Emergência, acima do nível máximo normal (Anexo 1: ${linhasPae.map((p) => `${p.nome} ${fmt(NIVEL_MAXIMO_NORMAL[p.space] ?? null)} m`).join('; ')})` : `Fora do período de controle de cheias (outubro a junho, ${RES_614}, art. 1º)`}. Em amarelo: armazenamento atual acima da meta (volume de espera). Vazão descarregada, armazenamento e cota atual: Sistema Produtor/Sabesp${dataArmazenamento ? ` (dado de ${diaBr(dataArmazenamento)})` : ''}; meta e cota-alvo: referências configuradas no sumário.`}
+            auto={`${noPeriodo ? `Situação (${RES_614}, arts. 3º a 5º): Operação Normal, cota atual igual ou abaixo da cota-alvo (nível de água máximo operacional do mês, definido pelo antigo DAEE); em Atenção, entre a cota-alvo e o nível máximo normal; em Emergência, acima do nível máximo normal (Anexo 1: ${linhasPae.map((p) => `${p.nome} ${fmt(NIVEL_MAXIMO_NORMAL[p.space] ?? null)} m`).join('; ')})` : `Fora do período de controle de cheias (outubro a junho, ${RES_614}, art. 1º)`}. Em amarelo: armazenamento atual acima da meta (volume de espera). Vazão descarregada, armazenamento e cota atual: Sistema Produtor/Sabesp${dataArmazenamento ? ` (dado de ${diaBr(dataArmazenamento)})` : ''}; meta e cota-alvo: referências configuradas no sumário.${jaguariSemEspera ? ` ${jaguariSemEspera.nome}: cota-alvo igual ao nível máximo normal (${fmt(jaguariSemEspera.cotaAlvo)} m, Anexo 1, item 2), pois a ${RES_614} não fixa cota máxima operacional para ele (art. 1º, § 3º, e Anexo 1, item 3, que tratam só de Cachoeira, Atibainha e Paiva Castro).` : ''}`}
           />
-          <Aviso k="pae.aviso" mensagem={pae?.mensagem} coletada={!!pae} />
+          {/* <Aviso k="pae.aviso" mensagem={pae?.mensagem} coletada={!!pae} />
           <Ed
             k="pae.nota"
             tag="p"
             className="sc-nota-caixa"
             auto="A tabela deve reproduzir os parâmetros da versão vigente do PAE, identificando sua origem. Metas adicionais de armazenamento ou premissas operacionais informadas pelo empreendedor devem ser apresentadas em campo separado, sem serem confundidas com gatilhos formalizados."
-          />
+          /> */}
           {editavel && config && (
             <details className="sc-config sem-imprimir">
               <summary>
-                <i className="bi bi-sliders" /> Configurar as referências do PAE (meta de armazenamento, cota-alvo e 1ª ação)
+                <i className="bi bi-sliders" /> Configurar as referências do PAE (meta de armazenamento e cota-alvo)
               </summary>
               <ConfigurarPae id={config.id} atuais={config.paeAtual} />
             </details>
@@ -458,7 +459,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                 <th>Represas</th>
                 <th>Vazão atual (m³/s)</th>
                 <th className="sc-prog">Vazão programada (m³/s)</th>
-                <th className="sc-prog">Duração estimada para a vazão programada (horas)</th>
+                {/* <th className="sc-prog">Duração estimada para a vazão programada (horas)</th> */}
                 <th>Variação 24h (m³/s)</th>
                 <th>Status</th>
               </tr>
@@ -476,7 +477,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                       auto={l.atual ? `${fmt(l.atual.valor)}${atrasado ? ` (${diaBr(l.atual.data).slice(0, 5)})` : ''}` : descargas ? 'sem dado' : ''}
                     />
                     <Ed k={`${k}:prog`} tag="td" className="sc-prog" dica="informar" />
-                    <Ed k={`${k}:duracao`} tag="td" className="sc-prog" dica="informar" />
+                    {/* <Ed k={`${k}:duracao`} tag="td" className="sc-prog" dica="informar" /> */}
                     <Ed
                       k={`${k}:var`}
                       tag="td"
@@ -611,23 +612,23 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               )}
             </div>
 
-            <TituloSecao k="titulo.fontes" texto="FONTES, NOTAS METODOLÓGICAS E CONTATOS" acoes={acoes} />
+            <TituloSecao k="titulo.fontes" texto="FONTES DOS DADOS" acoes={acoes} />
             <ul className="sc-fontes">
               <Ed
                 k="fontes:1"
                 tag="li"
-                auto={`Represas e operação: Sistema Produtor/Sabesp (médias diárias)${dataSsd ? `, dado de ${diaBr(dataSsd)}` : ''} — consultado em ${quando(reservatorios?.coletadoEm)}.`}
+                auto={`Represas e operação: Sistema Produtor/Sabesp (médias diárias)${dataSsd ? `, dado de ${diaBr(dataSsd)}` : ''} - consultado em ${quando(reservatorios?.coletadoEm)}.`}
               />
               <Ed
                 k="fontes:2"
                 tag="li"
-                auto={`Monitoramento hidrológico: SP Águas / SIBH — postos fluviométricos, pluviômetros e radar por bacia, API pública v2 — consultado em ${quando(postos?.coletadoEm)}.`}
+                auto={`Monitoramento hidrológico: SP Águas / SIBH - postos fluviométricos, pluviômetros e radar por bacia, API pública - consultado em ${quando(postos?.coletadoEm)}.`}
               />
               <Ed k="fontes:3" tag="li" auto="Previsão meteorológica: Open-Meteo (modelo de melhor ajuste para a região), horizonte de 24 h e 72 h a partir da referência." />
-              <Ed k="fontes:4" tag="li" auto="PAEs e referências operacionais: " dica="empreendimento, versão/data do PAE e item consultado" />
-              <Ed k="fontes:5" tag="li" auto="Classificação dos pontos: cotas de referência (atenção, alerta, emergência e extravasamento) dos postos no SIBH — SP Águas." />
+              <Ed k="fontes:4" tag="li" auto="Referência operacional: Plano de operação dos reservatórios durante o período de cheias (SABESP)" />
+              <Ed k="fontes:5" tag="li" auto="Classificação dos pontos: cotas de referência (atenção, alerta, emergência e extravasamento) dos postos no SIBH - SP Águas." />
             </ul>
-            <div className="sc-notas">
+            {/* <div className="sc-notas">
               <Ed k="notas:titulo" tag="p" auto="NOTAS IMPORTANTES" />
               <Ed k="notas:1" tag="p" auto="1. Dados observados, previsões e programação operacional devem estar visualmente diferenciados." />
               <Ed k="notas:2" tag="p" auto="2. Valores e gatilhos dos PAEs devem ser reproduzidos da versão vigente, com referência documental." />
@@ -637,7 +638,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                 tag="p"
                 auto="4. O boletim é instrumento de informação e acompanhamento; não substitui os PAEs, os atos regulatórios, as ordens operacionais ou os alertas oficiais da Defesa Civil."
               />
-            </div>
+            </div> */}
           </div>
         </section>
       </div>

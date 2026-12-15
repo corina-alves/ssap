@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Cabecalho } from '@/components/acesso/pecas';
-import { listarSumarios, PERMISSAO_SUMARIO_CANTAREIRA, SALA_SUMARIO_CANTAREIRA } from '@/lib/acesso/sumario-cantareira';
+import { idTipoBoletim } from '@/lib/acesso/api';
+import { listarSumarios, PERMISSAO_SUMARIO_CANTAREIRA, SALA_SUMARIO_CANTAREIRA, TIPO_SUMARIO_CANTAREIRA } from '@/lib/acesso/sumario-cantareira';
 import { exigirSala } from '@/lib/auth/acl';
 import { dataHoraBr } from '@/lib/boletins-sala/sumario-cantareira-regras';
 import { NovoSumario } from './componentes';
@@ -23,7 +24,8 @@ const STATUS: Record<string, [string, string]> = {
  */
 export default async function SumariosCantareira() {
   const sala = await exigirSala(SALA_SUMARIO_CANTAREIRA, PERMISSAO_SUMARIO_CANTAREIRA);
-  const lista = await listarSumarios(sala.id);
+  const [lista, idTipo] = await Promise.all([listarSumarios(sala.id), idTipoBoletim(sala.id, TIPO_SUMARIO_CANTAREIRA)]);
+  const hrefSala = `/acesso/salas/sala?s=${sala.slug}`;
   return (
     <>
       <Cabecalho
@@ -31,9 +33,28 @@ export default async function SumariosCantareira() {
         subtitulo="Operação de controle de cheias: reservatórios, descargas e postos a jusante. Os dados vêm das APIs na data e hora escolhidas e ficam gravados no sumário."
         trilha={[
           ['Início', '/acesso'],
-          [sala.sigla || sala.nome, `/acesso/salas/sala?s=${sala.slug}`],
+          [sala.sigla || sala.nome, hrefSala],
+          ['Boletins', `/acesso/boletins?sala=${sala.id}`],
           ['Sumário Cantareira', null],
         ]}
+        acoes={
+          <>
+            <Link className="btn btn-outline-secondary" href={hrefSala}>
+              <i className="bi bi-arrow-left me-1" /> Voltar para a sala
+            </Link>
+            <Link className="btn btn-outline-secondary" href={`/acesso/boletins?sala=${sala.id}`}>
+              <i className="bi bi-journal-text me-1" /> Boletins da sala
+            </Link>
+            {idTipo > 0 && (
+              <Link className="btn btn-outline-secondary" href={`/acesso/boletins/novo?tipo=${idTipo}`}>
+                <i className="bi bi-upload me-1" /> Cadastrar PDF como boletim
+              </Link>
+            )}
+            <a className="btn btn-outline-secondary" href="/boletins/cantareira" target="_blank" rel="noopener">
+              <i className="bi bi-box-arrow-up-right me-1" /> Publicados no site
+            </a>
+          </>
+        }
       />
       <div className="acesso-card mb-3">
         <NovoSumario />
