@@ -75,7 +75,6 @@ const dataHoraBr = (ms: number) => {
 };
 const quando = (iso: string | null | undefined) => (iso ? dataHoraBr(Date.parse(iso)) : '—');
 const diaBr = (d: string) => d.split('-').reverse().join('/');
-const v = (x: ValorDia, casas = 2, sufixo = '') => fmt(x?.valor, casas, sufixo);
 
 const TENDENCIA = {
   subida: '↑ Subida',
@@ -262,6 +261,14 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
     .filter(Boolean)
     .sort()
     .at(-1);
+  // valor do Sistema Produtor com o dia entre parênteses quando é de antes da data do cabeçalho da tabela
+  const vDia = (x: ValorDia, casas = 2) => (x ? `${fmt(x.valor, casas)}${dataSsd && x.data < dataSsd ? ` (${diaBr(x.data).slice(0, 5)})` : ''}` : '—');
+  // leitura do posto em outro horário que não o do boletim: " (às 06:50)" no mesmo dia, " (14/12 às 23:50)" em outro
+  const outraHora = (lidoEm: string | null) => {
+    if (!lidoEm || Math.floor(Date.parse(lidoEm) / 60_000) === Math.floor(referenciaMs / 60_000)) return '';
+    const [dia, hora] = quando(lidoEm).split(' ');
+    return dia === dataHoraBr(referenciaMs).split(' ')[0] ? ` (às ${hora})` : ` (${dia!.slice(0, 5)} às ${hora})`;
+  };
 
   return (
     <Edicao.Provider value={{ edicoes, editavel }}>
@@ -326,8 +333,15 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <TituloSecao k="titulo.reservatorios" texto="SITUAÇÃO DAS REPRESAS E ESTRUTURAS" secao="reservatorios" acoes={acoes} />
           <table className="sc-tabela">
             <thead>
+              {/* data do dado: o Sistema Produtor só dá o dia (médias diárias, sem hora) */}
+              {dataSsd && (
+                <tr>
+                  <th rowSpan={2}>Represa</th>
+                  <th colSpan={5}>Dados de {diaBr(dataSsd)} (médias diárias)</th>
+                </tr>
+              )}
               <tr>
-                <th>Represa</th>
+                {!dataSsd && <th>Represa</th>}
                 <th>Cota atual (m)</th>
                 <th>Volume (%)</th>
                 <th>Afluência (m³/s)</th>
@@ -339,11 +353,11 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               {(reservatorios?.linhas ?? []).map((l) => (
                 <tr key={l.space}>
                   <Ed k={`res:${l.space}:nome`} tag="td" className="sc-esq" auto={l.nome} />
-                  <Ed k={`res:${l.space}:cota`} tag="td" auto={v(l.cota)} />
-                  <Ed k={`res:${l.space}:volume`} tag="td" auto={v(l.volume, 1)} />
-                  <Ed k={`res:${l.space}:aflu`} tag="td" auto={v(l.afluencia)} />
+                  <Ed k={`res:${l.space}:cota`} tag="td" auto={vDia(l.cota)} />
+                  <Ed k={`res:${l.space}:volume`} tag="td" auto={vDia(l.volume, 1)} />
+                  <Ed k={`res:${l.space}:aflu`} tag="td" auto={vDia(l.afluencia)} />
                   {/* Atibainha: a defluência soma a vazão descarregada e a transferida pelo Túnel 5 (o asterisco é do CSS: não entra na edição) */}
-                  <Ed k={`res:${l.space}:deflu`} tag="td" className={l.space === ATIBAINHA ? 'sc-asterisco' : undefined} auto={v(l.defluencia)} />
+                  <Ed k={`res:${l.space}:deflu`} tag="td" className={l.space === ATIBAINHA ? 'sc-asterisco' : undefined} auto={vDia(l.defluencia)} />
                   <Ed
                     k={`res:${l.space}:var`}
                     tag="td"
@@ -457,7 +471,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             <thead>
               <tr>
                 <th>Represas</th>
-                <th>Vazão atual (m³/s)</th>
+                <th>Vazão atual{dataDescarga ? ` – ${diaBr(dataDescarga)}` : ''} (m³/s)</th>
                 <th className="sc-prog">Vazão programada (m³/s)</th>
                 {/* <th className="sc-prog">Duração estimada para a vazão programada (horas)</th> */}
                 <th>Variação 24h (m³/s)</th>
@@ -504,8 +518,17 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             <thead>
               <tr>
                 <th>Posto / Município (prefixo)</th>
-                <th>Nível atual (m)</th>
-                <th>Vazão atual (m³/s)</th>
+                {/* data e hora do boletim (a referência): a leitura de outro horário leva a hora na célula */}
+                <th>
+                  Nível atual (m)
+                  <br />
+                  <span className="sc-th-leve">{dataHoraBr(referenciaMs)}</span>
+                </th>
+                <th>
+                  Vazão atual (m³/s)
+                  <br />
+                  <span className="sc-th-leve">{dataHoraBr(referenciaMs)}</span>
+                </th>
                 <th>Cota de referência / alerta (m)</th>
                 <th>Classificação</th>
                 <th>Variação 24h (m)</th>
@@ -531,10 +554,10 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                       <Ed
                         k={`${k}:nivel`}
                         tag="td"
-                        auto={p.nivel === null ? 'sem dado' : `${fmt(p.nivel)}${p.atrasado && p.lidoEm ? ` (às ${quando(p.lidoEm).slice(11)})` : ''}`}
+                        auto={p.nivel === null ? 'sem dado' : `${fmt(p.nivel)}${outraHora(p.lidoEm)}`}
                         titulo={p.lidoEm ? `Leitura de ${quando(p.lidoEm)}` : 'Sem leitura nas 12 h antes da referência'}
                       />
-                      <Ed k={`${k}:vazao`} tag="td" auto={fmt(p.vazao)} />
+                      <Ed k={`${k}:vazao`} tag="td" auto={p.vazao === null ? fmt(p.vazao) : `${fmt(p.vazao)}${outraHora(p.lidoEm)}`} />
                       <Ed k={`${k}:cota`} tag="td" auto={p.cotaRef ? `${fmt(p.cotaRef.valor)} (${p.cotaRef.rotulo})` : '—'} />
                       <Ed k={`${k}:classe`} tag="td" className={`sc-classe is-${classeSituacao(efetiva)}`} auto={classe} />
                       <Ed k={`${k}:var`} tag="td" auto={fmtSinal(p.variacao24h, 2)} />
@@ -550,7 +573,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="postos.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Classificação pelas cotas de referência dos postos no SIBH — SP Águas (as mesmas do Chuva Agora). Nível: leitura mais recente até a referência (com a hora quando atrasada mais de 1 h); variação e tendência: em relação às leituras de 24 h e de 72 h antes (± 30 min). Atualização: ${quando(postos?.coletadoEm)}.`}
+            auto={`Classificação pelas cotas de referência dos postos no SIBH — SP Águas (as mesmas do Chuva Agora). Nível e vazão: leitura no horário do boletim ou, sem ela, a mais recente antes dele (com a data e a hora entre parênteses); variação e tendência: em relação às leituras de 24 h e de 72 h antes (± 30 min). Atualização: ${quando(postos?.coletadoEm)}.`}
           />
           <Aviso k="postos.aviso" mensagem={postos?.mensagem} coletada={!!postos} />
           <Observacao k="obs:postos" />
