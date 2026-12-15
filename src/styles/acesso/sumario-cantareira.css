@@ -37,6 +37,8 @@
   background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
   font-family: Arial, Helvetica, sans-serif; color: var(--sc-texto); font-size: 13.5px; line-height: 1.35;
 }
+/* folha do diagrama em paisagem (A4 deitado), para o diagrama da Bacia do Piracicaba ficar grande */
+.sc-page--paisagem { width: 297mm; min-height: 210mm; }
 
 /* cabeçalho */
 .sc-header { display: grid; grid-template-columns: 1fr 140px; align-items: center; gap: 10px; border-bottom: 3px solid var(--sc-azul); padding-bottom: 10px; margin-bottom: 14px; }
@@ -86,6 +88,11 @@
 
 /* classificação pelas cotas (as cores do Chuva Agora e da propagação do Tietê–Pinheiros) */
 .sc-tabela td.sc-classe { font-weight: 900; font-size: 12px; text-transform: uppercase; }
+/* condições dos postos: fonte menor (pedido de 15/12/2026; são 9 colunas) */
+.sc-tabela--postos th, .sc-tabela--postos td { font-size: 12px; padding: 5px 6px; }
+.sc-tabela--postos thead th { font-size: 11px; }
+.sc-tabela--postos td.sc-classe { font-size: 10.5px; }
+.sc-posto .sc-prefixo { display: block; color: var(--sc-fraco); font-size: .82em; }
 .sc-tabela td.sc-classe.is-normal { background: #4caf50; color: #fff; }
 .sc-tabela td.sc-classe.is-atencao { background: #f4b400; color: #2b2100; }
 .sc-tabela td.sc-classe.is-alerta { background: #ef8500; color: #fff; }
@@ -170,6 +177,7 @@ button.sc-sit-em-selo:hover { border-color: var(--sc-azul); }
 
 /* ---- PDF: só as folhas, A4 retrato, cada uma numa página (o esquema do Boletim Diário) */
 @page sc { size: A4 portrait; margin: 0; }
+@page sc-paisagem { size: A4 landscape; margin: 0; }
 @media print {
   body:has(.sc-area) { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body:has(.sc-area) :is(.acesso-topo, .acesso-menu, .acesso-rodape, .acesso-cabecalho, .acesso-pular, .acesso-subir) { display: none !important; }
@@ -194,14 +202,21 @@ button.sc-sit-em-selo:hover { border-color: var(--sc-azul); }
   .sc-tabela th, .sc-tabela td { padding: 1.5px 5px; font-size: 10px; }
   .sc-tabela thead th { font-size: 9.5px; line-height: 1.15; }
   .sc-tabela td.sc-classe { font-size: 9.5px; }
+  .sc-tabela--postos th, .sc-tabela--postos td { padding: 1px 4px; font-size: 8px; line-height: 1.15; }
+  .sc-posto .sc-prefixo { line-height: 1.05; }
+  .sc-tabela--postos thead th { font-size: 8px; }
+  .sc-tabela--postos td.sc-classe { font-size: 8px; }
   .sc-nota { font-size: 8px; margin-top: 1px; line-height: 1.2; }
   .sc-nota-caixa, .sc-notas, .sc-aviso { font-size: 9px; }
   .sc-esquema img { width: 100%; height: auto; }
   .sc-unifilar { padding: 2px; }
   .sc-unifilar-topo { padding: 0 0 2px; }
   .sc-sit-em-selo { padding: 2px 8px; box-shadow: none; font-size: 9px; }
-  .sc-unifilar .un-svg { height: 86mm; }
-  .sc-tabela--postos td:first-child, .sc-tabela--op td, .sc-tabela--pae td { white-space: nowrap; }
+  .sc-unifilar .un-svg { height: 96mm; }
+  /* na folha em paisagem: 275 mm de largura útil, e o diagrama do Piracicaba (2200 × 1130) fica com ~140 mm de altura */
+  .sc-page--paisagem { page: sc-paisagem; width: 297mm; }
+  .sc-page--paisagem .sc-unifilar .un-svg { height: 142mm; }
+  .sc-tabela--postos td.sc-posto, .sc-tabela--op td, .sc-tabela--pae td { white-space: nowrap; }
   .sc-diagnostico { padding: 4px 10px; }
   .sc-diag-rotulo { margin-top: 3px; }
   .sc-diag-texto { margin-bottom: 4px; }

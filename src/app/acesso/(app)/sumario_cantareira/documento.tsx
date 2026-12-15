@@ -4,6 +4,7 @@ import { createContext, createElement, useContext } from 'react';
 import {
   emControleDeCheias,
   ESQUEMA_IMAGEM,
+  localDoPosto,
   estadoDoSistema,
   NIVEL_MAXIMO_NORMAL,
   PAE_PADRAO,
@@ -17,7 +18,7 @@ import {
 import type { AreaChuva, DadosSumario, LinhaDescarga, LinhaPosto, ValorDia } from '@/lib/boletins-sala/sumario-cantareira-regras';
 import { statusDescarga, textosDiagnostico } from '@/lib/boletins-sala/sumario-cantareira-textos';
 import { ConfigurarPae, ConfigurarPostos } from './componentes';
-import { DiagramaCantareira } from './diagrama';
+import { DiagramaSumario } from './diagrama';
 
 /**
  * O documento do Sumário Executivo do Sistema Cantareira: as seções, tabelas e
@@ -96,6 +97,10 @@ const classeSituacao = (texto: string) => {
 };
 
 const classificacao = (p: LinhaPosto) => (p.nivel === null ? 'Sem dado' : p.situacao ? SITUACAO[p.situacao]! : 'Sem cota de referência');
+
+/** Ordem da tabela de postos (pedido de 15/12/2026): extravasamento, emergência, alerta, atenção e normal; depois sem cota e sem dado. */
+const ORDEM_CLASSE = ['EXTRAVASAMENTO', 'EMERGÊNCIA', 'ALERTA', 'ATENÇÃO', 'NORMAL'];
+const pesoClasse = (p: LinhaPosto) => (p.situacao ? ORDEM_CLASSE.indexOf(p.situacao) : p.nivel === null ? ORDEM_CLASSE.length + 1 : ORDEM_CLASSE.length);
 
 /** Pedaço de chave sem acento nem barra ("Jaguari/Jacareí" → "jaguari-jacarei"). */
 const slug = (s: string) =>
@@ -446,60 +451,6 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
         {/* ------------------------------------------------------------ página 2 */}
         <section className="sc-page">
           <Cabecalho referenciaMs={referenciaMs} copia />
-          <TituloSecao k="titulo.postos" texto="CONDIÇÕES EM POSTOS DE MONITORAMENTO A JUSANTE" secao="postos" acoes={acoes} />
-          <table className="sc-tabela sc-tabela--postos">
-            <thead>
-              <tr>
-                <th>Rio / ponto de controle</th>
-                <th>Nível atual (m)</th>
-                <th>Vazão atual (m³/s)</th>
-                <th>Cota de referência / alerta (m)</th>
-                <th>Variação 24h (m)</th>
-                <th>Classificação</th>
-                <th>Tendência</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(postos?.linhas ?? []).map((p, i) => {
-                const k = `posto:${i}:${p.id}`;
-                const classe = classificacao(p);
-                const efetiva = edicoes[`${k}:classe`] ?? classe;
-                return (
-                  <tr key={k} className={p.nivel === null ? 'is-indisp' : p.situacao && p.situacao !== 'NORMAL' ? 'is-critico' : undefined}>
-                    <Ed k={`${k}:ponto`} tag="td" className="sc-esq" auto={`${p.rio} — ${p.nome} [${p.prefixo}]`} />
-                    <Ed
-                      k={`${k}:nivel`}
-                      tag="td"
-                      auto={p.nivel === null ? 'sem dado' : `${fmt(p.nivel)}${p.atrasado && p.lidoEm ? ` (leitura das ${quando(p.lidoEm).slice(11)})` : ''}`}
-                      titulo={p.lidoEm ? `Leitura de ${quando(p.lidoEm)}` : 'Sem leitura nas 12 h antes da referência'}
-                    />
-                    <Ed k={`${k}:vazao`} tag="td" auto={fmt(p.vazao)} />
-                    <Ed k={`${k}:cota`} tag="td" auto={p.cotaRef ? `${fmt(p.cotaRef.valor)} (${p.cotaRef.rotulo})` : '—'} />
-                    <Ed k={`${k}:var`} tag="td" auto={fmtSinal(p.variacao24h, 2)} />
-                    <Ed k={`${k}:classe`} tag="td" className={`sc-classe is-${classeSituacao(efetiva)}`} auto={classe} />
-                    <Ed k={`${k}:tend`} tag="td" auto={p.tendencia ? TENDENCIA[p.tendencia] : '—'} />
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <Ed
-            k="postos.fonte"
-            tag="p"
-            className="sc-nota"
-            auto={`Classificação pelas cotas de referência dos postos no SIBH — SP Águas (as mesmas do Chuva Agora). Nível: leitura mais recente até a referência (com a hora quando atrasada mais de 1 h); variação: em relação à leitura de 24 h antes. Atualização: ${quando(postos?.coletadoEm)}.`}
-          />
-          <Aviso k="postos.aviso" mensagem={postos?.mensagem} coletada={!!postos} />
-          <Observacao k="obs:postos" />
-          {editavel && config && (
-            <details className="sc-config sem-imprimir">
-              <summary>
-                <i className="bi bi-sliders" /> Configurar os postos a jusante
-              </summary>
-              <ConfigurarPostos id={config.id} atuais={config.postosAtuais} disponiveis={config.postosDisponiveis} />
-            </details>
-          )}
-
           <TituloSecao k="titulo.descargas" texto="EXECUÇÃO E PROGRAMAÇÃO DAS DESCARGAS" leve="– Vazões atuais e programadas" secao="descargas" acoes={acoes} />
           <table className="sc-tabela sc-tabela--op">
             <thead>
@@ -547,9 +498,78 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <Aviso k="descargas.aviso" mensagem={descargas?.mensagem} coletada={!!descargas} />
           <Observacao k="obs:descargas" />
 
+          <TituloSecao k="titulo.postos" texto="CONDIÇÕES EM POSTOS DE MONITORAMENTO A JUSANTE" secao="postos" acoes={acoes} />
+          <table className="sc-tabela sc-tabela--postos">
+            <thead>
+              <tr>
+                <th>Posto / Município (prefixo)</th>
+                <th>Nível atual (m)</th>
+                <th>Vazão atual (m³/s)</th>
+                <th>Cota de referência / alerta (m)</th>
+                <th>Classificação</th>
+                <th>Variação 24h (m)</th>
+                <th>Tendência 24h</th>
+                <th>Variação 72h (m)</th>
+                <th>Tendência 72h</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(postos?.linhas ?? [])
+                .map((p, i) => ({ p, i }))
+                .sort((a, b) => pesoClasse(a.p) - pesoClasse(b.p) || a.i - b.i)
+                .map(({ p, i }) => {
+                  const k = `posto:${i}:${p.id}`;
+                  const classe = classificacao(p);
+                  const efetiva = edicoes[`${k}:classe`] ?? classe;
+                  return (
+                    <tr key={k} className={p.nivel === null ? 'is-indisp' : p.situacao && p.situacao !== 'NORMAL' ? 'is-critico' : undefined}>
+                      <td className="sc-esq sc-posto">
+                        <Ed k={`${k}:ponto`} auto={localDoPosto(p)} />
+                        <Ed k={`${k}:prefixo`} className="sc-prefixo" auto={p.prefixo} />
+                      </td>
+                      <Ed
+                        k={`${k}:nivel`}
+                        tag="td"
+                        auto={p.nivel === null ? 'sem dado' : `${fmt(p.nivel)}${p.atrasado && p.lidoEm ? ` (às ${quando(p.lidoEm).slice(11)})` : ''}`}
+                        titulo={p.lidoEm ? `Leitura de ${quando(p.lidoEm)}` : 'Sem leitura nas 12 h antes da referência'}
+                      />
+                      <Ed k={`${k}:vazao`} tag="td" auto={fmt(p.vazao)} />
+                      <Ed k={`${k}:cota`} tag="td" auto={p.cotaRef ? `${fmt(p.cotaRef.valor)} (${p.cotaRef.rotulo})` : '—'} />
+                      <Ed k={`${k}:classe`} tag="td" className={`sc-classe is-${classeSituacao(efetiva)}`} auto={classe} />
+                      <Ed k={`${k}:var`} tag="td" auto={fmtSinal(p.variacao24h, 2)} />
+                      <Ed k={`${k}:tend`} tag="td" auto={p.tendencia ? TENDENCIA[p.tendencia] : '—'} />
+                      <Ed k={`${k}:var72`} tag="td" auto={fmtSinal(p.variacao72h ?? null, 2)} />
+                      <Ed k={`${k}:tend72`} tag="td" auto={p.tendencia72h ? TENDENCIA[p.tendencia72h] : '—'} />
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+          <Ed
+            k="postos.fonte"
+            tag="p"
+            className="sc-nota"
+            auto={`Classificação pelas cotas de referência dos postos no SIBH — SP Águas (as mesmas do Chuva Agora). Nível: leitura mais recente até a referência (com a hora quando atrasada mais de 1 h); variação e tendência: em relação às leituras de 24 h e de 72 h antes (± 30 min). Atualização: ${quando(postos?.coletadoEm)}.`}
+          />
+          <Aviso k="postos.aviso" mensagem={postos?.mensagem} coletada={!!postos} />
+          <Observacao k="obs:postos" />
+          {editavel && config && (
+            <details className="sc-config sem-imprimir">
+              <summary>
+                <i className="bi bi-sliders" /> Configurar os postos a jusante
+              </summary>
+              <ConfigurarPostos id={config.id} atuais={config.postosAtuais} disponiveis={config.postosDisponiveis} />
+            </details>
+          )}
+        </section>
+
+        {/* ------------------------------------------------------------ página 3: o diagrama, numa folha só e em paisagem (com 30 postos, a tabela ocupa a 2ª) */}
+        <section className="sc-page sc-page--paisagem">
+          <Cabecalho referenciaMs={referenciaMs} copia />
           <TituloSecao k="titulo.diagrama" texto="DIAGRAMA UNIFILAR E SITUAÇÃO GERAL DA BACIA DO RIO PIRACICABA" secao="diagrama" acoes={acoes} />
           {diagrama ? (
-            <DiagramaCantareira
+            <DiagramaSumario
+              chave={diagrama.chave ?? 'cantareira'}
               data={diagrama.data}
               valores={diagrama.valores}
               instanteMs={diagrama.instante ? Date.parse(diagrama.instante) : null}
@@ -561,12 +581,22 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="diagrama.legenda"
             tag="p"
             className="sc-nota"
-            auto={`Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${diagrama ? ` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}` : ''}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`}
+            auto={
+              diagrama?.chave === 'piracicaba' || !diagrama
+                ? `Diagrama unifilar da Bacia do Piracicaba (o do Painel de Segurança Hídrica)${diagrama ? ` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}` : ''}: represas e túneis do Cantareira pelo Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada; * dado de dia anterior); postos do SIBH com nível, vazão e a cor da situação pelas cotas de referência (as do Chuva Agora); chuva acumulada pelos pluviômetros do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`
+                : `Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}`}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama.coletadoEm)}.`
+            }
           />
           <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />
+          {editavel && diagrama && diagrama.chave !== 'piracicaba' && (
+            <p className="sc-etapa sem-imprimir">
+              <i className="bi bi-arrow-repeat" /> Este rascunho ainda tem o diagrama do Sistema Cantareira, gravado antes da troca. Clique em “Atualizar dados da API” nesta seção
+              para trazer o da Bacia do Piracicaba.
+            </p>
+          )}
         </section>
 
-        {/* ------------------------------------------------------------ página 3: do diagnóstico às notas, numa folha só */}
+        {/* ------------------------------------------------------------ página 4: do diagnóstico às notas, numa folha só */}
         <section className="sc-page">
           <Cabecalho referenciaMs={referenciaMs} copia />
           <div className="sc-bloco-final">
@@ -574,25 +604,9 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             <div className="sc-diagnostico">
               <Ed k="diag.situacao.rotulo" tag="p" className="sc-diag-rotulo" auto="SITUAÇÃO ATUAL:" />
               <Ed k="diag:situacao" tag="div" className="sc-diag-texto" auto={diag.situacao} dica="Texto objetivo sobre as represas, as descargas e as condições dos rios." />
-              <Ed k="diag.proximas.rotulo" tag="p" className="sc-diag-rotulo" auto="PRÓXIMAS 72 HORAS:" />
-              <Ed
-                k="diag:proximas"
-                tag="div"
-                className="sc-diag-texto"
-                auto={diag.proximas}
-                dica="Previsão de chuva, evolução dos níveis e vazões, programação prevista e fatores que podem alterar a operação."
-              />
-              <Ed k="diag.encaminhamentos.rotulo" tag="p" className="sc-diag-rotulo" auto="ENCAMINHAMENTOS:" />
-              <Ed
-                k="diag:encaminhamentos"
-                tag="div"
-                className="sc-diag-texto"
-                auto={diag.encaminhamentos}
-                dica="Providências em curso, consultas realizadas, alertas e comunicações emitidas."
-              />
               {editavel && (
                 <p className="sc-etapa sem-imprimir">
-                  <i className="bi bi-magic" /> Textos montados com os dados deste sumário: edite à vontade (apagar tudo volta ao texto automático).
+                  <i className="bi bi-magic" /> Texto montado com os dados deste sumário: edite à vontade (apagar tudo volta ao texto automático).
                 </p>
               )}
             </div>

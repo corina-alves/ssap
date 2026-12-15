@@ -1,12 +1,14 @@
 import 'server-only';
-import { DIAGRAMAS_UNIFILARES, ehPostoSibh, paresDoDiagrama } from '@/conteudo/diagramas-unifilares';
+import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
+import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO } from '@/conteudo/diagramas-unifilares';
 import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
-import { horaSp, inicioDiaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
+import { horaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
 import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
 import { chuvaPrevistaGrade, FONTE as FONTE_OPENMETEO } from '../integracoes/openmeteo';
-import { cotasAlerta, medicoes } from '../integracoes/sibh-medicoes';
+import { chuvaAcumuladaPostos, cotasAlerta, medicoes } from '../integracoes/sibh-medicoes';
+import { classificar as classificarCotas } from '../hidrologia/situacao-rios';
 import { erroSeguro, log } from '../log';
 import {
   diaSp,
@@ -37,6 +39,8 @@ import {
  */
 
 const SERVICO = 'sumario_cantareira';
+/** Prazo das cotas de referência do SIBH no sumário (as dos painéis valem 1 h). */
+const COTAS_SEG = 600;
 const HORA = 3_600_000;
 /** Depois disto a seção sai como indisponível (o operador pode atualizar só ela depois). */
 const PRAZO_MS = 45_000;
@@ -180,12 +184,13 @@ async function reservatorios(ref: number): Promise<Reservatorios> {
 async function postos(ref: number, lista: PostoJusante[]): Promise<Postos> {
   const ids = [...new Set(lista.map((p) => p.id))].sort((a, b) => a - b);
   if (!ids.length) return { ...coleta(FONTE_SIBH), linhas: [] };
-  const chave = `postos:${Math.floor(ref / 600_000)}:${ids.join(',')}`;
+  // 74 h: a leitura atual (até 12 h antes da referência) e as de 24 h e 72 h antes dela
+  const chave = `postos74h:${Math.floor(ref / 600_000)}:${ids.join(',')}`;
   const [med, cotas] = await Promise.all([
     medicoes(SERVICO, {
       [chave]: {
         ids,
-        ini: ref - 26 * HORA,
+        ini: ref - 74 * HORA,
         fim: ref,
         grupo: 'minute',
         ttlSeg: ttl(ref),
@@ -194,7 +199,8 @@ async function postos(ref: number, lista: PostoJusante[]): Promise<Postos> {
     })
       .then((r) => r[chave] ?? null)
       .catch(() => null),
-    cotasAlerta(SERVICO, ids).catch(() => null),
+    // 10 min: "Atualizar dados da API" traz a cota recém-cadastrada no SIBH
+    cotasAlerta(SERVICO, ids, COTAS_SEG).catch(() => null),
   ]);
   const linhas = lista.map((p) => linhaPosto(p, med, cotas?.[String(p.id)] ?? null, ref));
   const falhas = [med === null && 'leituras indisponíveis', cotas === null && 'cotas de referência indisponíveis'].filter(Boolean);
@@ -228,56 +234,70 @@ async function descargas(ref: number): Promise<Descargas> {
   };
 }
 
-// ---------------------------------------------------------------- diagrama unifilar do Sistema Cantareira
+// ---------------------------------------------------------------- diagrama unifilar da Bacia do Piracicaba
 
 /** Leitura de posto mais velha que isto (antes do instante do diagrama) fica de fora ("—"). */
 const JANELA_POSTO_MS = 3 * HORA;
 
 /**
- * Os valores do diagrama do Cantareira do Painel de Segurança Hídrica num
- * instante (a referência do sumário ou o "Ver situação em" do diagrama):
- *   SSD      médias do dia do instante (as do painel, mesmo cache);
- *   radar    chuva somada de 00h do dia até o instante;
- *   postos   nível e vazão da última leitura até o instante (de até 3 h antes).
+ * Os valores do diagrama da Bacia do Piracicaba do Painel de Segurança Hídrica
+ * (conteudo/diagrama-piracicaba.ts) num instante (a referência do sumário ou o
+ * "Ver situação em" do diagrama), nas mesmas chaves do painel:
+ *   SSD          médias do dia do instante (represas e túneis do Cantareira; mesmo cache do painel);
+ *   postos       nível e vazão da última leitura até o instante (de até 3 h antes),
+ *                as cotas de referência e a situação por elas (as do Chuva Agora);
+ *   pluviômetros chuva acumulada em 24 h e 72 h até o instante (a consulta do
+ *                estado inteiro, a mesma dos boletins).
+ * Pedido da Sala em 15/12/2026 (antes era o diagrama do Sistema Cantareira).
  * SIBH fora não derruba o SSD.
  */
 async function diagrama(instante: number): Promise<ValoresDiagrama> {
-  const d = DIAGRAMAS_UNIFILARES.cantareira!;
+  const d = DIAGRAMA_PIRACICABA;
   const t = Math.min(instante, Date.now());
   const data = diaSp(t);
   const pares = paresDoDiagrama(d).map((p) => p.split(':').map(Number) as [number, number]);
-  const radares = [...new Set((d.radares ?? []).map((r) => r.id))].sort((a, b) => a - b);
   const postos = [...new Set(d.nos.filter(ehPostoSibh).map((n) => n.sibh.id))].sort((a, b) => a - b);
-  const ini = inicioDiaSp(data);
+  const pluvios = pluviometrosDe(d);
   // instante em passos de 10 min: pedidos iguais no mesmo intervalo usam o mesmo cache
-  const passo = Math.floor(t / 600_000);
-  const chaveR = `diagrama-radar:${passo}:${radares.join(',')}`;
-  const chaveP = `diagrama-postos:${passo}:${postos.join(',')}`;
-  const [ssd, med] = await Promise.all([
+  const chaveP = `diagrama-piracicaba:${Math.floor(t / 600_000)}:${postos.join(',')}`;
+  const [ssd, med, cotas, c24, c72] = await Promise.all([
     valoresDiagrama(pares, data),
-    medicoes(SERVICO, {
-      [chaveR]: { ids: radares, ini, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 },
-      [chaveP]: { ids: postos, ini: t - JANELA_POSTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 },
-    }).catch(() => null),
+    medicoes(SERVICO, { [chaveP]: { ids: postos, ini: t - JANELA_POSTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 } })
+      .then((r) => r[chaveP] ?? null)
+      .catch(() => null),
+    cotasAlerta(SERVICO, postos, COTAS_SEG).catch(() => null),
+    chuvaAcumuladaPostos(24, t).catch(() => null),
+    chuvaAcumuladaPostos(72, t).catch(() => null),
   ]);
   const valores: ValoresDiagrama['valores'] = { ...ssd };
-  const medR = med?.[chaveR] ?? null;
-  const medP = med?.[chaveP] ?? null;
-  for (const id of radares) {
-    const c = somaChuva(medR, id, ini, t);
-    valores[`radar:${id}`] = c ? { valor: c.mm, data, hora: horaSp(c.ultima) } : null;
-  }
   for (const id of postos) {
-    const ls = leiturasDe(medP, id);
+    const ls = leiturasDe(med, id);
     for (const qual of ['nivel', 'vazao'] as const) {
       const u = ls.filter((l) => l[qual] !== null).at(-1);
       valores[`sibh-${qual}:${id}`] = u ? { valor: u[qual]!, data: diaSp(u.t), hora: horaSp(u.t) } : null;
     }
+    const c = cotas?.[String(id)];
+    if (!c) continue;
+    for (const [k, v] of Object.entries(c)) if (v !== null) valores[`sibh-cota-${k}:${id}`] = { valor: v, data };
+    const n = valores[`sibh-nivel:${id}`];
+    if (n) valores[`sibh-situacao:${id}`] = { valor: SITUACOES_POSTO.indexOf(classificarCotas(n.valor, c).situacao), data: n.data, hora: n.hora };
+  }
+  for (const id of pluvios) {
+    for (const [h, l] of [
+      ['24', c24],
+      ['72', c72],
+    ] as const) {
+      const mm = l?.valor[String(id)]?.mm;
+      valores[`chuva${h}:sibh:${id}`] = mm === undefined ? null : { valor: arred(Math.max(0, mm), 1), data, hora: horaSp(t) };
+    }
   }
   const vazio = Object.values(ssd).every((x) => !x);
-  const falhas = [vazio && `${FONTE_SSD} sem dados`, (medR === null || medP === null) && `${FONTE_SIBH} indisponível (postos e radar sem valor)`].filter(Boolean);
+  const falhas = [vazio && `${FONTE_SSD} sem dados`, med === null && `${FONTE_SIBH} indisponível (postos sem valor)`, c24 === null && `${FONTE_SIBH} (chuva) indisponível`].filter(
+    Boolean,
+  );
   return {
     ...coleta(`${FONTE_SSD} · ${FONTE_SIBH}`, !vazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
+    chave: 'piracicaba',
     data,
     instante: new Date(t).toISOString(),
     valores,

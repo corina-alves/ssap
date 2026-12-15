@@ -11,6 +11,7 @@ import { classificar, type Situacao } from './sumario-automatico-tp';
  *   chuva 24 h   soma das leituras do radar da bacia em (ref − 24 h, ref]
  *   nível atual  leitura mais recente até a referência, de no máximo 12 h antes
  *   variação 24h nível atual − leitura mais próxima de 24 h antes (± 30 min)
+ *   variação 72h nível atual − leitura mais próxima de 72 h antes (± 30 min)
  *   tendência    sinal da variação arredondada a 2 casas (0,00 = estável)
  *   classificação pelas cotas de referência do SIBH (as mesmas do Chuva Agora)
  *   atrasado     leitura atual mais de 1 h antes da referência
@@ -75,6 +76,9 @@ export type LinhaPosto = PostoJusante & {
   atrasado: boolean;
   variacao24h: number | null;
   tendencia: Tendencia | null;
+  /** nível atual − leitura mais próxima de 72 h antes (± 30 min); sumários antigos: sem o campo */
+  variacao72h?: number | null;
+  tendencia72h?: Tendencia | null;
   /** null: posto sem cota de referência no SIBH (ou sem leitura) */
   situacao: Situacao | null;
   cotaRef: { rotulo: string; valor: number } | null;
@@ -98,6 +102,8 @@ export type Descargas = Coleta & { linhas: LinhaDescarga[] };
  */
 export type ValoresDiagrama = Coleta & {
   data: string;
+  /** qual diagrama: o da Bacia do Piracicaba desde 15/12/2026; sem o campo, o do Sistema Cantareira (sumários antigos) */
+  chave?: 'cantareira' | 'piracicaba';
   /** instante da situação (ISO): a referência ou o escolhido em "Ver situação em" (sumários antigos: sem o campo, o dia) */
   instante?: string;
   valores: Record<string, { valor: number; data: string; hora?: string } | null>;
@@ -213,6 +219,8 @@ export function linhaPosto(p: PostoJusante, med: Medicao[] | null, cotas: Cotas 
   const atual = ultima(serie, ref);
   const antes = atual ? maisProxima(serie, atual.em - 24 * HORA, TOLERANCIA_24H) : null;
   const variacao = dif(atual?.nivel ?? null, antes?.nivel ?? null);
+  const antes72 = atual ? maisProxima(serie, atual.em - 72 * HORA, TOLERANCIA_24H) : null;
+  const variacao72 = dif(atual?.nivel ?? null, antes72?.nivel ?? null);
   const comCotas = temCotas(cotas) ? cotas : null;
   const situacao = atual && comCotas ? classificar(atual.nivel, comCotas) : null;
   return {
@@ -223,6 +231,8 @@ export function linhaPosto(p: PostoJusante, med: Medicao[] | null, cotas: Cotas 
     atrasado: !!atual && ref - atual.em > ATRASO_MS,
     variacao24h: variacao,
     tendencia: tendencia(variacao),
+    variacao72h: variacao72,
+    tendencia72h: tendencia(variacao72),
     situacao,
     cotaRef: cotaReferencia(atual?.nivel ?? null, comCotas, situacao),
     cotas: comCotas,

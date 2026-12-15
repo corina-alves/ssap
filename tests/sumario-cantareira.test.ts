@@ -19,7 +19,7 @@ import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
 
 const REF = Date.parse('2026-12-14T07:00:00-03:00');
 /** Posto da lista padrão pelo prefixo (a ordem da lista muda com a Sala). */
-const doPrefixo = (prefixo: string) => POSTOS_JUSANTE_PADRAO.find((p) => p.prefixo === prefixo)!;
+const doPrefixo = (prefixo: string) => POSTOS_JUSANTE_PADRAO.find((p) => p.prefixo.split(' / ').some((x) => x.replace(/R?T$/, '') === prefixo))!;
 const H = 3_600_000;
 /** Instante → data do SIBH ("2026/12/14 10:20", UTC). */
 const sibh = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/');
@@ -145,19 +145,6 @@ const coleta = {
   coletadoEm: '2026-12-14T10:00:00.000Z',
   ok: true,
 };
-const postoTexto = (prefixo: string, m: Partial<LinhaPosto>): LinhaPosto => ({
-  ...doPrefixo(prefixo),
-  nivel: 1,
-  vazao: null,
-  lidoEm: '2026-12-14T09:50:00.000Z',
-  atrasado: false,
-  variacao24h: 0,
-  tendencia: 'estavel',
-  situacao: 'NORMAL',
-  cotaRef: null,
-  cotas: null,
-  ...m,
-});
 
 test('status da descarga: só o que o SSD mostra', () => {
   assert.equal(statusDescarga({ atual: null, variacao: null }), 'Sem dado');
@@ -167,147 +154,6 @@ test('status da descarga: só o que o SSD mostra', () => {
   assert.equal(statusDescarga({ atual: dia(3), variacao: dia(2.75) }), 'Aumentada');
   assert.equal(statusDescarga({ atual: dia(1), variacao: dia(-2) }), 'Reduzida');
 });
-
-test('diagnóstico: situação atual, próximas 72 h e encaminhamentos a partir dos dados', () => {
-  const t = textosDiagnostico({
-    reservatorios: {
-      ...coleta,
-      linhas: [
-        {
-          nome: 'Jaguari/Jacareí',
-          space: 20,
-          cota: dia(840.12),
-          volume: dia(45.2),
-          afluencia: null,
-          defluencia: null,
-          variacao: dia(-0.1),
-        },
-        {
-          nome: 'Cachoeira',
-          space: 15,
-          cota: dia(815.5),
-          volume: dia(60.1),
-          afluencia: null,
-          defluencia: null,
-          variacao: dia(0),
-        },
-      ],
-    },
-    descargas: {
-      ...coleta,
-      linhas: [
-        {
-          nome: 'Jaguari/Jacareí',
-          space: 20,
-          atual: dia(0.25),
-          variacao: dia(0),
-        },
-        { nome: 'Cachoeira', space: 15, atual: dia(3), variacao: dia(2.87) },
-      ],
-    },
-    hidromet: {
-      ...coleta,
-      areas: [
-        {
-          chave: 'atibaia',
-          rotulo: 'Bacia de contribuição – Posto Atibaia',
-          radar: { id: 35808, prefixo: '1000971' },
-          chuva24h: 12.3,
-          ultimaLeitura: null,
-          previsao24h: 5,
-          previsao72h: 25,
-          pontosPrevisao: 9,
-        },
-        {
-          chave: 'valinhos',
-          rotulo: 'Bacia de contribuição – Posto Valinhos',
-          radar: { id: 35839, prefixo: '1000969' },
-          chuva24h: null,
-          ultimaLeitura: null,
-          previsao24h: 2,
-          previsao72h: 8,
-          pontosPrevisao: 9,
-        },
-        {
-          chave: 'piracicaba',
-          rotulo: 'Bacia do Rio Piracicaba',
-          radar: { id: 35810, prefixo: '10002724' },
-          origem: 'radares',
-          pontosRadar: [
-            {
-              id: 35834,
-              prefixo: '1000909',
-              nome: 'Bacia Jaguari/Jacareí',
-              mm: 3,
-            },
-            { id: 35808, prefixo: '1000971', nome: 'Bacia Atibaia', mm: 0 },
-            {
-              id: 35810,
-              prefixo: '10002724',
-              nome: 'Bacia Piracicaba',
-              mm: null,
-            },
-          ],
-          chuva24h: 1.5,
-          ultimaLeitura: null,
-          previsao24h: 1,
-          previsao72h: 10.5,
-          pontosPrevisao: 9,
-        },
-      ],
-    },
-    postos: {
-      ...coleta,
-      linhas: [
-        postoTexto('3E-063', {
-          nivel: 3.21,
-          situacao: 'EXTRAVASAMENTO',
-          tendencia: 'subida',
-          variacao24h: 0.35,
-        }),
-        postoTexto('3D-007', {}),
-        postoTexto('3E-116', { situacao: null }),
-        postoTexto('4D-015', {
-          nivel: null,
-          situacao: null,
-          variacao24h: null,
-          tendencia: null,
-        }),
-      ],
-    },
-  });
-  assert.equal(
-    t.situacao,
-    [
-      'Volume útil das represas (Sistema Produtor/Sabesp, 13/12): Jaguari/Jacareí 45,2% (cota 840,12 m, −0,10 p.p. no dia) e Cachoeira 60,1% (cota 815,50 m, estável no dia).',
-      'Vazões descarregadas (média diária, Sistema Produtor/Sabesp, 13/12): Jaguari/Jacareí 0,25 m³/s e Cachoeira 3,00 m³/s, com aumento em Cachoeira (+2,87 m³/s) em relação ao dia anterior.',
-      'Chuva acumulada nas últimas 24 h (SIBH): 12,3 mm na bacia do posto Atibaia e 1,5 mm na Bacia do Rio Piracicaba (média de 2 pontos de radar ao longo do rio; máximo de 3,0 mm na bacia Jaguari/Jacareí); sem dado do radar: bacia do posto Valinhos.',
-      'Postos a jusante: 3E-063 Atibaia – Centro (Rio Atibaia) em extravasamento, nível 3,21 m e em subida; demais postos com cota de referência (1) em situação normal; sem cota de referência no SIBH: 3E-116 Captação Piracaia (Rio Cachoeira); sem leitura: 4D-015 Piracicaba – Parque da Rua do Porto (Rio Piracicaba).',
-    ].join('\n'),
-  );
-  assert.equal(
-    t.proximas,
-    [
-      'Previsão de chuva acumulada em 72 h (Open-Meteo): 25,0 mm na bacia do posto Atibaia, 8,0 mm na bacia do posto Valinhos e 10,5 mm na Bacia do Rio Piracicaba; nas próximas 24 h: 5,0 mm, 2,0 mm e 1,0 mm, respectivamente.',
-      'Tendência dos níveis nas últimas 24 h: em subida em 3E-063 Atibaia – Centro (+0,35 m); estável nos demais.',
-      'Programação das descargas: conforme a tabela de execução e programação, a confirmar com o empreendedor.',
-    ].join('\n'),
-  );
-  assert.match(t.encaminhamentos, /^Acompanhamento contínuo de 3E-063 Atibaia – Centro \(extravasamento\), com informação à Defesa Civil/);
-  assert.match(
-    t.encaminhamentos,
-    /Verificação da transmissão de dados: radar 1000969 \(Bacia de contribuição – Posto Valinhos\) e posto 4D-015 Piracicaba – Parque da Rua do Porto \(sem leitura/,
-  );
-});
-
-test('diagnóstico: sem dados coletados, sem texto inventado', () => {
-  const t = textosDiagnostico({});
-  assert.equal(t.situacao, '');
-  assert.equal(t.proximas, 'Programação das descargas: conforme a tabela de execução e programação, a confirmar com o empreendedor.');
-  assert.doesNotMatch(t.encaminhamentos, /Defesa Civil|Verificação/);
-});
-
-// ---------------------------------------------------------------- Res. Conjunta ANA/DAEE 614/2010
 
 test('situação de operação (Res. 614/2010): normal até a cota-alvo, atenção até o máximo normal, emergência acima dele', () => {
   assert.equal(situacaoOperacao(819.0, 819.23, 821.88), 'normal');
@@ -324,20 +170,62 @@ test('situação de operação (Res. 614/2010): normal até a cota-alvo, atenç�
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(emControleDeCheias), [1, 2, 3, 4, 5, 6, 10, 11, 12], 'controle de cheias de outubro a junho (art. 1º)');
 });
 
-test('diagnóstico: situação de operação pela Res. 614/2010 e os encaminhamentos dela', () => {
+test('posto a jusante: variação e tendência de 72 h (leitura mais próxima de 72 h antes, ± 30 min)', () => {
+  const p = doPrefixo('3E-063');
+  const m = [med(p.id, REF - 72 * H - 20 * 60_000, 300), med(p.id, REF - 24 * H, 250), med(p.id, REF - 10 * 60_000, 266)];
+  const l = linhaPosto(p, m, null, REF);
+  assert.equal(l.variacao24h, 0.16);
+  assert.equal(l.variacao72h, -0.34, '2,66 − 3,00');
+  assert.equal(l.tendencia72h, 'queda');
+  const semAntes = linhaPosto(p, [med(p.id, REF - 10 * 60_000, 266)], null, REF);
+  assert.equal(semAntes.variacao72h, null, 'sem leitura perto de 72 h antes: sem variação');
+  assert.equal(semAntes.tendencia72h, null);
+});
+
+// ---------------------------------------------------------------- situação atual (modelo da Sala, 15/12/2026)
+
+test('diagnóstico: situação atual no modelo da Sala (operação, descargas, uma frase por bacia e o fecho)', () => {
   const res = (nome: string, space: number, cota: number) => ({ nome, space, cota: dia(cota), volume: dia(50), afluencia: null, defluencia: null, variacao: null });
-  const dados = {
-    reservatorios: { ...coleta, linhas: [res('Jaguari/Jacareí', 20, 838.66), res('Cachoeira', 15, 820.51), res('Atibainha', 12, 784.66), res('Paiva Castro', 22, 744.63)] },
-    pae: { ...coleta, linhas: PAE_PADRAO },
-  };
-  const t = textosDiagnostico(dados, Date.parse('2026-12-14T13:00:00-03:00'));
-  assert.match(
-    t.situacao,
-    /Situação de operação para controle de cheias \(Res\. Conjunta ANA\/DAEE nº 614\/2010\): Sistema Cantareira em Operação em Atenção — Cachoeira acima da cota-alvo \(cota 820,51 m; cota-alvo 819,23 m\) e Paiva Castro acima da cota-alvo \(cota 744,63 m; cota-alvo 744,38 m\); Atibainha em Operação Normal\./,
+  const desc = (nome: string, space: number, q: number) => ({ nome, space, atual: dia(q, '2026-12-15'), variacao: dia(0, '2026-12-15') });
+  const p = (rio: string, nome: string, situacao: LinhaPosto['situacao'], tendencia: LinhaPosto['tendencia']) =>
+    ({ rio, id: 0, prefixo: '', nome, nivel: 1, vazao: null, lidoEm: null, atrasado: false, variacao24h: 0, tendencia, situacao, cotaRef: null, cotas: null }) as LinhaPosto;
+  const t = textosDiagnostico(
+    {
+      reservatorios: { ...coleta, linhas: [res('Jaguari/Jacareí', 20, 838.66), res('Cachoeira', 15, 820.51), res('Atibainha', 12, 784.66), res('Paiva Castro', 22, 744.63)] },
+      pae: { ...coleta, linhas: PAE_PADRAO },
+      descargas: { ...coleta, linhas: [desc('Jaguari/Jacareí', 20, 0.25), desc('Cachoeira', 15, 0.13), desc('Atibainha', 12, 0.12), desc('Paiva Castro', 22, 0.1)] },
+      postos: {
+        ...coleta,
+        linhas: [
+          p('Rio Atibaia', 'Atibaia – Centro', 'EXTRAVASAMENTO', 'queda'),
+          p('Rio Atibaia', 'Itatiba – Bairro da Ponte', 'EMERGÊNCIA', 'queda'),
+          p('Rio Piracicaba', 'Piracicaba – Parque da Rua do Porto', 'EXTRAVASAMENTO', 'subida'),
+          p('Rio Jaguari', 'Bragança – Guaripocaba', 'NORMAL', 'subida'),
+          p('Rio Capivari', 'Rio Capivari Sabesp Monte Mor / Monte Mor', 'EMERGÊNCIA', 'subida'),
+          p('Rio Jundiaí', 'Rio Jundiaí em Salto / Salto', 'ALERTA', 'subida'),
+          p('Rio Juqueri', 'Franco da Rocha – F-38', 'EXTRAVASAMENTO', 'queda'),
+        ],
+      },
+    },
+    Date.parse('2026-12-15T07:00:00-03:00'),
   );
-  assert.match(t.encaminhamentos, /^Cachoeira e Paiva Castro em Operação em Atenção: retorno às cotas-alvo/);
-  assert.match(t.encaminhamentos, /Declaração de Situação de Operação/);
-  const julho = textosDiagnostico(dados, Date.parse('2026-07-14T13:00:00-03:00'));
-  assert.match(julho.situacao, /Fora do período de controle de cheias \(outubro a junho/);
-  assert.doesNotMatch(julho.encaminhamentos, /Operação em Atenção|Declaração de Situação/);
+  assert.deepEqual(t.situacao.split('\n'), [
+    'Às 07h do dia 15/12/2026, o Sistema Cantareira encontra-se em Operação em Atenção, com Cachoeira e Paiva Castro acima das respectivas cotas-alvo, enquanto Atibainha permanece em Operação Normal. As vazões descarregadas permanecem em 0,25 m³/s em Jaguari/Jacareí, 0,13 m³/s em Cachoeira, 0,12 m³/s em Atibainha e 0,10 m³/s em Paiva Castro, sem alteração em relação ao dia anterior.',
+    'Na bacia do Piracicaba, 2 postos encontram-se em situação de extravasamento: Atibaia – Centro, com tendência de queda, e Piracicaba – Parque da Rua do Porto, com tendência de subida. Além disso, 1 posto encontra-se em situação de emergência: Itatiba – Bairro da Ponte, com tendência de queda.',
+    'Na bacia do Capivari, 1 posto encontra-se em situação de emergência: Rio Capivari Sabesp Monte Mor, com tendência de subida.',
+    'Na bacia do Jundiaí, nenhum posto encontra-se em situação de extravasamento ou de emergência.',
+    'As condições dos reservatórios, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação.',
+  ]);
+});
+
+test('diagnóstico: fora do período de controle de cheias e sem dados, sem texto inventado', () => {
+  const julho = textosDiagnostico({}, Date.parse('2026-07-14T07:30:00-03:00'));
+  assert.equal(
+    julho.situacao,
+    'Às 07h30 do dia 14/07/2026, o Sistema Cantareira está fora do período de controle de cheias (outubro a junho, Res. Conjunta ANA/DAEE nº 614/2010).\nAs condições dos reservatórios, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação.',
+  );
+  assert.equal(
+    textosDiagnostico({}).situacao,
+    'As condições dos reservatórios, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação.',
+  );
 });

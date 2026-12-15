@@ -72,8 +72,11 @@ export const RESERVATORIOS = [
 
 /**
  * Posto da tabela "Condições em postos de monitoramento a jusante": rio, posto
- * do SIBH (station_prefix_id), prefixo e o local como aparece no documento
- * ("Rio Jaguari — Bragança – Guaripocaba [3D-015]").
+ * do SIBH (station_prefix_id), prefixo e o local como aparece no documento.
+ * Desde 15/12/2026 o local é o "Posto / Município" da lista da Sala, que já traz
+ * o rio ("Rio Atibaia em Atibaia / Atibaia"), e o prefixo vem com o código antigo
+ * e o novo ("E3-111T / 3E-063T"). Listas gravadas antes trazem só o local
+ * ("Bragança – Guaripocaba"): aí o rio vai na frente (localDoPosto).
  */
 export type PostoJusante = {
   rio: string;
@@ -82,81 +85,45 @@ export type PostoJusante = {
   nome: string;
 };
 
+/** Como o posto aparece: o local da Sala, que já começa pelo rio, ou "Rio — local" nas listas antigas. */
+export const localDoPosto = (p: Pick<PostoJusante, 'rio' | 'nome'>) => (/^(Rio|Ribeirão|Córrego)\b/.test(p.nome) || !p.rio ? p.nome : `${p.rio} — ${p.nome}`);
+
 /**
- * Postos a jusante padrão: a lista da Sala de 14/12/2026, de montante para
- * jusante (Jaguari, Cachoeira, Atibainha, Atibaia, Piracicaba e o Juqueri
- * abaixo de Paiva Castro). O operador pode trocar a lista (fica em
- * configuracoes, chave CHAVE_POSTOS).
+ * Postos a jusante padrão: a lista da Sala de 15/12/2026 (30 postos das bacias
+ * PCJ, na ordem dela), todos do diagrama da Bacia do Piracicaba. O operador pode
+ * trocar a lista (fica em configuracoes, chave CHAVE_POSTOS).
  */
 export const POSTOS_JUSANTE_PADRAO: PostoJusante[] = [
-  {
-    rio: 'Rio Jaguari',
-    id: 15314,
-    prefixo: '3D-015',
-    nome: 'Bragança – Guaripocaba',
-  },
-  {
-    rio: 'Rio Jaguari',
-    id: 29592,
-    prefixo: '3D-009',
-    nome: 'Morungaba – Buenópolis',
-  },
-  {
-    rio: 'Rio Cachoeira',
-    id: 30862,
-    prefixo: '3E-116',
-    nome: 'Captação Piracaia',
-  },
-  { rio: 'Rio Cachoeira', id: 832, prefixo: '3E-145', nome: 'Piracaia Centro' },
-  {
-    rio: 'Rio Atibainha',
-    id: 29652,
-    prefixo: '3E-089',
-    nome: 'Nazaré – Mascate',
-  },
-  {
-    rio: 'Rio Atibaia',
-    id: 30863,
-    prefixo: '3E-063',
-    nome: 'Atibaia – Centro',
-  },
-  {
-    rio: 'Rio Atibaia',
-    id: 29591,
-    prefixo: '3D-006',
-    nome: 'Itatiba – Bairro da Ponte',
-  },
-  {
-    rio: 'Rio Atibaia',
-    id: 30846,
-    prefixo: '3D-007',
-    nome: 'Valinhos – Captação',
-  },
-  {
-    rio: 'Rio Atibaia',
-    id: 29590,
-    prefixo: '3D-003',
-    nome: 'Campinas – Desembargador Furtado',
-  },
-  {
-    rio: 'Rio Atibaia',
-    id: 29694,
-    prefixo: '4D-009',
-    nome: 'Paulínia – Acima de Paulínia',
-  },
-  {
-    rio: 'Rio Piracicaba',
-    id: 30181,
-    prefixo: '4D-015',
-    nome: 'Piracicaba – Parque da Rua do Porto',
-  },
-  // no SIBH: "Franco da Rocha (F-38 - Rio Juqueri)", Sabesp (conferido em 14/12/2026)
-  {
-    rio: 'Rio Juqueri',
-    id: 29,
-    prefixo: '534',
-    nome: 'Franco da Rocha – F-38',
-  },
+  { rio: "Rio Atibaia", id: 29652, prefixo: "E3-121 / 3E-089", nome: "Rio Atibaia – Mascate / Nazaré Paulista" },
+  { rio: "Rio Cachoeira", id: 30862, prefixo: "E3-110T / 3E-116T", nome: "Rio Cachoeira – Captação Piracaia / Piracaia" },
+  { rio: "Rio Cachoeira", id: 832, prefixo: "E3-296 / 3E-145", nome: "Rio Cachoeira – Piracaia Centro / Piracaia" },
+  { rio: "Rio Atibaia", id: 30863, prefixo: "E3-111T / 3E-063T", nome: "Rio Atibaia em Atibaia / Atibaia" },
+  { rio: "Rio Atibaia", id: 29591, prefixo: "D3-048T / 3D-006T", nome: "Rio Atibaia no Bairro da Ponte / Itatiba" },
+  { rio: "Rio Atibaia", id: 30846, prefixo: "D3-051T / 3D-007T", nome: "Rio Atibaia – Captação Valinhos / Valinhos" },
+  { rio: "Rio Atibaia", id: 29590, prefixo: "D3-055T / 3D-003T", nome: "Rio Atibaia em Desembargador Furtado / Campinas" },
+  { rio: "Ribeirão Anhumas", id: 30918, prefixo: "D4-132 / 4D-041", nome: "Ribeirão Anhumas Foz / Campinas" },
+  { rio: "Rio Atibaia", id: 29694, prefixo: "D4-120T / 4D-009RT", nome: "Rio Atibaia acima de Paulínia / Paulínia" },
+  { rio: "Rio Jaguari", id: 15314, prefixo: "D3-047T / 3D-015T", nome: "Rio Jaguari em Guaripocaba / Bragança Paulista" },
+  { rio: "Rio Jaguari", id: 29592, prefixo: "D3-040T / 3D-009T", nome: "Rio Jaguari em Buenópolis / Morungaba" },
+  { rio: "Rio Jaguari", id: 30864, prefixo: "D3-045T / 3D-008T", nome: "Rio Jaguari em Jaguariúna / Jaguariúna" },
+  { rio: "Rio Camanducaia", id: 793, prefixo: "D3-078 / 3D-028", nome: "Rio Camanducaia em Amparo / Amparo" },
+  { rio: "Rio Camanducaia", id: 29588, prefixo: "D3-044T / 3D-001T", nome: "Rio Camanducaia em Dal Bo / Jaguariúna" },
+  { rio: "Rio Jaguari", id: 29692, prefixo: "D4-052RT / 4D-001T", nome: "Rio Jaguari em Usina Ester / Cosmópolis" },
+  { rio: "Ribeirão Quilombo", id: 838, prefixo: "D4-138 / 4D-046", nome: "Ribeirão Quilombo em Americana / Americana" },
+  { rio: "Rio Piracicaba", id: 29695, prefixo: "D4-097T / 4D-010T", nome: "Rio Piracicaba em Carioba / Americana" },
+  { rio: "Rio Piracicaba", id: 814, prefixo: "D4-139 / 4D-047", nome: "Rio Piracicaba em Santa Bárbara d'Oeste" },
+  { rio: "Rio Piracicaba", id: 30181, prefixo: "D4-095T / 4D-015T", nome: "Rio Piracicaba em Piracicaba / Piracicaba" },
+  { rio: "Rio Corumbataí", id: 812, prefixo: "D4-140 / 4D-048", nome: "Rio Corumbataí em Rio Claro / Rio Claro" },
+  { rio: "Rio Corumbataí", id: 30917, prefixo: "D4-131 / 4D-042", nome: "Rio Corumbataí – Novo Batovi / Rio Claro" },
+  { rio: "Rio Corumbataí", id: 841, prefixo: "D4-141 / 4D-049", nome: "Rio Corumbataí Cap. SEMAE Piracicaba / Piracicaba" },
+  { rio: "Rio Piracicaba", id: 26242, prefixo: "D4-061T / 4D-007T", nome: "Rio Piracicaba em Artemis / Piracicaba" },
+  { rio: "Rio Capivari", id: 30913, prefixo: "E4-063 / 4E-027", nome: "Rio Capivari – Reforma Agrária / Campinas" },
+  { rio: "Rio Capivari", id: 845, prefixo: "D4-142 / 4D-050", nome: "Rio Capivari Sabesp Monte Mor / Monte Mor" },
+  { rio: "Rio Capivari Mirim", id: 843, prefixo: "D4-143 / 4D-051", nome: "Rio Capivari Mirim em Monte Mor / Monte Mor" },
+  { rio: "Rio Jundiaí", id: 816, prefixo: "E3-297 / 3E-146", nome: "Rio Jundiaí em Campo Limpo Paulista" },
+  { rio: "Rio Jundiaí", id: 29709, prefixo: "E4-864AN / 4E-017", nome: "Rio Jundiaí – Itatã / Indaiatuba" },
+  { rio: "Rio Piraí", id: 815, prefixo: "E4-142 / 4E-034", nome: "Rio Piraí – Captação DAE Salto / Salto" },
+  { rio: "Rio Jundiaí", id: 850, prefixo: "E4-143 / 4E-035", nome: "Rio Jundiaí em Salto / Salto" },
 ];
 
 /** Postos que podem entrar na lista além dos do diagrama da Bacia do Piracicaba (o Juqueri, abaixo de Paiva Castro). */
@@ -171,7 +138,7 @@ export const POSTOS_JUSANTE_EXTRAS: PostoJusante[] = [
 
 export const CHAVE_POSTOS = 'sumario-cantareira.postos';
 /** Mais postos que isto não cabem na tabela do documento. */
-export const MAX_POSTOS = 12;
+export const MAX_POSTOS = 40;
 
 /**
  * Esquema dos reservatórios e descargas (imagem fornecida pela Sala de

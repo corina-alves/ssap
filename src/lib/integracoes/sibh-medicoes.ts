@@ -157,10 +157,15 @@ export function mediaChuva(postos: Record<string, ChuvaPosto> | null | undefined
 
 export type Cotas = { atencao: number | null; alerta: number | null; emergencia: number | null; extravasamento: number | null };
 
-/** Cotas de alerta dos postos (parameters; cm → m). Guardadas por 1 dia. */
-export async function cotasAlerta(servico: string, ids: number[]): Promise<Record<string, Cotas> | null> {
+/**
+ * Cotas de alerta dos postos (parameters; cm → m). Guardadas por 1 h (eram 24 h:
+ * uma cota cadastrada no SIBH levava um dia para aparecer; em 15/12/2026 a Sala
+ * cadastrou a do 4D-010T e ela não vinha). `ttlSeg`: prazo menor para quem
+ * precisa da cota recém-cadastrada (o sumário, ao "Atualizar dados da API").
+ */
+export async function cotasAlerta(servico: string, ids: number[], ttlSeg = 3600): Promise<Record<string, Cotas> | null> {
   const unicos = [...new Set(ids)];
-  const l = await lembrar(servico, `parametros:${unicos.join(',')}`, 86_400, async () => {
+  const l = await lembrar(servico, `parametros:${unicos.join(',')}`, ttlSeg, async () => {
     const url = `${SIBH}parameters?parameterizable_type=StationPrefix&${unicos.map((i) => `parameterizable_ids[]=${i}`).join('&')}`;
     const r = await sibh(url);
     if (!Array.isArray(r)) return null;
