@@ -1,0 +1,52 @@
+/* Linha do tempo das homenagens (components/site/linha-do-tempo.tsx), com as cores da marca (globals.css).
+   No computador, o eixo fica no meio e os marcos alternam de lado; no celular, eixo à esquerda. */
+
+.lt { position: relative; list-style: none; margin: 0; padding: 4px 0; }
+.lt::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; border-radius: 3px; background: linear-gradient(180deg, var(--marca-azul, #0454fc), var(--marca-verde, #04b454)); }
+
+.lt-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: start; margin-bottom: 8px; }
+.lt-marca {
+  grid-column: 2; justify-self: center; z-index: 1; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+  background: #fff; border: 3px solid var(--marca-azul, #0454fc); color: var(--marca-azul-escuro, #0039c0); font-size: 1.05rem;
+  box-shadow: 0 0 0 5px #fff;
+}
+.lt-cartao {
+  grid-column: 1; grid-row: 1; position: relative; padding: 14px 18px; border: 1px solid #dfe7f2; border-radius: 14px; background: #fff;
+  box-shadow: 0 6px 18px rgba(10, 22, 51, .07); text-align: right;
+}
+.lt-item:nth-child(even) .lt-cartao { grid-column: 3; text-align: left; }
+/* setinha apontando para o eixo */
+.lt-cartao::after { content: ''; position: absolute; top: 16px; right: -7px; width: 12px; height: 12px; background: #fff; border-right: 1px solid #dfe7f2; border-top: 1px solid #dfe7f2; transform: rotate(45deg); }
+.lt-item:nth-child(even) .lt-cartao::after { right: auto; left: -7px; transform: rotate(-135deg); }
+
+.lt-ano { display: inline-block; margin-bottom: 4px; padding: 2px 10px; border-radius: 999px; background: var(--marca-azul-escuro, #0039c0); color: #fff; font-size: .85rem; font-weight: 800; letter-spacing: .02em; }
+.lt-cartao h3 { margin: 4px 0 4px; font-size: 1.02rem; font-weight: 800; color: var(--marca-profundo, #0a1633); }
+.lt-cartao p { margin: 0 0 4px; color: #4a5d73; line-height: 1.55; }
+.lt-data { font-weight: 700; color: var(--marca-azul, #0454fc) !important; font-size: .9rem; }
+.lt-fonte { margin-top: 6px !important; font-size: .78rem; color: #7a8b9c !important; }
+
+/* grade: três marcos por linha, ícone e ano no alto, ligados por um traço */
+.lt--grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 22px; padding: 0; }
+.lt--grade::before { display: none; }
+.lt--grade .lt-item { display: flex; flex-direction: column; margin: 0; }
+.lt--grade .lt-item::before { content: ''; position: absolute; top: 20px; left: 42px; right: -22px; height: 3px; background: linear-gradient(90deg, var(--marca-azul, #0454fc), var(--marca-verde, #04b454)); }
+.lt--grade .lt-item:nth-child(3n)::before, .lt--grade .lt-item:last-child::before { right: 0; }
+.lt--grade .lt-marca { justify-self: auto; margin-bottom: 10px; }
+.lt--grade .lt-cartao, .lt--grade .lt-item:nth-child(even) .lt-cartao { flex: 1; text-align: left; }
+.lt--grade .lt-cartao::after, .lt--grade .lt-item:nth-child(even) .lt-cartao::after { top: -7px; left: 14px; right: auto; transform: rotate(-45deg); }
+
+@media (max-width: 991.98px) {
+  .lt--grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lt--grade .lt-item:nth-child(3n)::before { right: -22px; }
+  .lt--grade .lt-item:nth-child(2n)::before, .lt--grade .lt-item:last-child::before { right: 0; }
+}
+
+@media (max-width: 767.98px) {
+  .lt--grade { grid-template-columns: 1fr; }
+  .lt--grade .lt-item::before { display: none; }
+  .lt::before { left: 21px; }
+  .lt-item { grid-template-columns: 42px minmax(0, 1fr); gap: 14px; }
+  .lt-marca { grid-column: 1; }
+  .lt-cartao, .lt-item:nth-child(even) .lt-cartao { grid-column: 2; text-align: left; }
+  .lt-cartao::after, .lt-item:nth-child(even) .lt-cartao::after { right: auto; left: -7px; transform: rotate(-135deg); }
+}

@@ -1,0 +1,121 @@
+/* Monitoramento Hidrológico refeito em Next (app/(site)/monitoramento_hidrologico): seções no visual
+   dos cartões do site (sssp-section-card), com as cores da marca (globals.css).
+   Links com cara de botão usam cor com !important: em site.css, ".public-page ... a:not(.btn)"
+   pinta todo link de dentro dos cartões de azul (e os do topo, de branco). */
+
+/* atalhos no topo */
+.mh-atalhos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+.mh-atalhos a {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .08);
+  color: #fff !important; font-size: .86rem; font-weight: 600; text-decoration: none; transition: background .2s;
+}
+.mh-atalhos a:hover { background: rgba(255, 255, 255, .18); }
+.mh-secao { scroll-margin-top: 90px; }
+#publicacoes { scroll-margin-top: 90px; }
+
+/* botões */
+.mh-botao {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 10px;
+  border: 1px solid var(--marca-azul, #0454fc); color: var(--marca-azul-escuro, #0039c0) !important;
+  font-weight: 700; text-decoration: none; transition: background .2s, color .2s;
+}
+.mh-botao:hover { background: #eaf1ff; }
+.mh-botao--forte { background: var(--marca-azul-escuro, #0039c0); border-color: var(--marca-azul-escuro, #0039c0); color: #fff !important; }
+.mh-botao--forte:hover { background: var(--marca-azul, #0454fc); }
+.mh-centro { display: flex; justify-content: center; margin: 22px 0 6px; }
+.mh-subtitulo { display: flex; align-items: center; gap: 10px; margin: 30px 0 14px; font-size: 1.08rem; font-weight: 800; color: var(--marca-azul-escuro, #0039c0); }
+.mh-subtitulo::before { content: ''; width: 28px; height: 3px; border-radius: 3px; background: var(--marca-verde, #04b454); }
+
+.mh-checks { list-style: none; margin: 0 0 4px; padding: 0; }
+.mh-checks li { display: flex; gap: 8px; margin-bottom: 6px; line-height: 1.5; }
+.mh-checks i { color: var(--marca-verde, #04b454); }
+
+/* rede: equipamentos (foto ao lado do texto) */
+.mh-equipamentos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.mh-equip { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 18px; padding: 16px; border: 1px solid #e3e8ee; border-radius: 16px; background: #fbfdff; }
+.mh-equip__foto { position: relative; min-height: 210px; border-radius: 12px; overflow: hidden; background: #eaf4fd; }
+.mh-equip__foto img { object-fit: cover; }
+.mh-equip h3 { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 1.2rem; font-weight: 800; color: var(--marca-profundo, #0a1633); }
+.mh-equip--plu h3 i { color: #0686a7; }
+.mh-equip--flu h3 i { color: var(--marca-azul, #0454fc); }
+.mh-equip p { color: #4a5d73; line-height: 1.6; }
+
+/* principais informações: ícone + texto, quatro por linha */
+.mh-informacoes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.mh-info { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid #e3e8ee; border-radius: 14px; background: #fff; }
+.mh-info > i { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: #eaf1ff; color: var(--marca-azul, #0454fc); font-size: 1.1rem; }
+.mh-info strong { display: block; margin-bottom: 2px; color: var(--marca-profundo, #0a1633); }
+.mh-info span { color: #5b6b7c; font-size: .9rem; line-height: 1.45; }
+
+/* cobertura: abas e um mapa grande */
+.mh-abas { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; border-radius: 12px; background: #eef3f8; }
+.mh-abas button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border: 0; border-radius: 9px; background: transparent; color: #4a5d73; font-weight: 700; cursor: pointer; }
+.mh-abas button.is-ativo { background: #fff; color: var(--marca-azul-escuro, #0039c0); box-shadow: 0 2px 8px rgba(10, 22, 51, .1); }
+.mh-mapa { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.mh-mapa__imagem { display: block; border: 1px solid #e3e8ee; border-radius: 14px; overflow: hidden; background: #fff; }
+.mh-mapa__imagem img { display: block; width: 100%; height: auto; }
+.mh-mapa__texto h3 { margin: 0 0 8px; font-size: 1.3rem; font-weight: 800; color: var(--marca-profundo, #0a1633); }
+.mh-mapa__texto p { color: #4a5d73; line-height: 1.65; margin-bottom: 16px; }
+.mh-indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+.mh-indicador { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px; border-radius: 12px; background: #f6f9fc; text-align: center; }
+.mh-indicador i { font-size: 1.4rem; color: var(--marca-azul, #0454fc); }
+.mh-indicador strong { color: var(--marca-profundo, #0a1633); }
+.mh-indicador span { color: #5b6b7c; font-size: .85rem; }
+
+/* fluxo: cinco etapas numeradas, lado a lado, e o SIBH */
+.mh-etapas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; list-style: none; margin: 0 0 24px; padding: 0; counter-reset: etapa; }
+.mh-etapas li { position: relative; padding: 16px 14px 14px; border: 1px solid #e3e8ee; border-radius: 14px; background: #fbfdff; }
+.mh-etapas li:not(:last-child)::after { content: '\F285'; font-family: bootstrap-icons; position: absolute; top: 22px; right: -14px; z-index: 1; color: var(--marca-verde, #04b454); font-size: 1rem; }
+.mh-etapas__num { display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 8px; border-radius: 50%; background: var(--marca-azul-escuro, #0039c0); color: #fff; font-weight: 800; }
+.mh-etapas h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 800; color: var(--marca-profundo, #0a1633); }
+.mh-etapas p { margin: 0; color: #4a5d73; font-size: .9rem; line-height: 1.5; }
+.mh-sibh { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; padding: 18px; border-radius: 16px; background: linear-gradient(120deg, #eef3ff, #f4fbf7); }
+.mh-sibh__imagem { display: block; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 26px rgba(10, 22, 51, .12); }
+.mh-sibh__imagem img { display: block; width: 100%; height: auto; }
+.mh-sibh h3 { margin: 0 0 12px; font-size: 1.15rem; font-weight: 800; color: var(--marca-azul-escuro, #0039c0); }
+
+/* dados e publicações */
+.mh-portal { display: grid; grid-template-columns: minmax(0, 1.4fr) auto; gap: 24px; align-items: center; padding: 22px; border-radius: 16px; color: #fff; background: linear-gradient(120deg, #001f6b, var(--marca-azul-escuro, #0039c0) 60%, var(--marca-azul, #0454fc)); }
+.mh-portal h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 1.2rem; font-weight: 800; color: #fff; }
+.mh-portal p { margin: 0 0 12px; color: rgba(255, 255, 255, .88); line-height: 1.6; }
+.mh-portal__recursos { display: flex; flex-wrap: wrap; gap: 8px; }
+.mh-portal__recursos span { padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .12); font-size: .84rem; color: rgba(255, 255, 255, .9); }
+.mh-portal__recursos strong { color: #fff; }
+.mh-portal__links { display: flex; flex-direction: column; gap: 8px; }
+.mh-portal .mh-botao--forte { justify-content: center; background: #fff; border-color: #fff; color: var(--marca-azul-escuro, #0039c0) !important; }
+.mh-portal .mh-botao--forte:hover { background: #eaf1ff; }
+.mh-estudos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.mh-estudo {
+  display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid #e3e8ee; border-radius: 14px; background: #fff;
+  color: var(--marca-profundo, #0a1633) !important; text-decoration: none; transition: box-shadow .2s, transform .2s;
+}
+.mh-estudo:hover { box-shadow: 0 10px 24px rgba(10, 22, 51, .1); transform: translateY(-2px); }
+.mh-estudo__local { font-size: .74rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--marca-azul, #0454fc); }
+.mh-estudo strong { font-size: 1.02rem; }
+.mh-estudo__data { font-size: .82rem; font-weight: 700; color: #6b7c8d; }
+.mh-estudo p, .mh-estudo ul { margin: 4px 0 8px; color: #4a5d73; font-size: .88rem; line-height: 1.5; }
+.mh-estudo ul { padding-left: 18px; }
+.mh-estudo__baixar { margin-top: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--marca-azul-escuro, #0039c0); }
+
+/* entidades */
+.mh-entidades { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.mh-entidade {
+  display: grid; place-items: center; min-width: 130px; padding: 16px 22px; border: 1px solid #e3e8ee; border-radius: 14px; background: #fff;
+  color: var(--marca-azul-escuro, #0039c0) !important; font-size: 1.15rem; font-weight: 800; letter-spacing: .04em; text-decoration: none; transition: box-shadow .2s, border-color .2s;
+}
+.mh-entidade:hover { border-color: var(--marca-azul, #0454fc); box-shadow: 0 8px 20px rgba(10, 22, 51, .1); }
+
+@media (max-width: 1199.98px) {
+  .mh-informacoes, .mh-estudos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mh-etapas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mh-etapas li::after { display: none; }
+}
+@media (max-width: 991.98px) {
+  .mh-equipamentos, .mh-mapa, .mh-sibh, .mh-portal { grid-template-columns: 1fr; }
+  .mh-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575.98px) {
+  .mh-equip { grid-template-columns: 1fr; }
+  .mh-informacoes, .mh-estudos, .mh-etapas { grid-template-columns: 1fr; }
+}
