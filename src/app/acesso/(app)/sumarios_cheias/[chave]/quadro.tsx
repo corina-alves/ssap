@@ -45,5 +45,6 @@ export function QuadroSumario({ src, titulo, sala }: { src: string; titulo: stri
     };
   }, [src, sala, router]);
 
-  return <iframe ref={ref} src={src} title={titulo} className="w-100 border rounded bg-white d-block" style={{ height: '80vh' }} />;
+  // display-capture: o "Gerar PDF" do sumário fotografa a aba (com a permissão do usuário) para pôr o diagrama no PDF.
+  return <iframe ref={ref} src={src} title={titulo} allow="display-capture" className="w-100 border rounded bg-white d-block" style={{ height: '80vh' }} />;
 }

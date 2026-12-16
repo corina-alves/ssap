@@ -16,7 +16,7 @@ const CSP =
   "frame-src https://apps.spaguas.sp.gov.br; frame-ancestors 'self'; base-uri 'self'; form-action 'self'";
 
 // Captura do diagrama que o "Gerar PDF" dos sumários chama na mesma pasta: desativada
-// (sem navegador no servidor), o sumário imprime com o diagrama ao vivo.
+// (sem navegador no servidor). O do Tietê-Pinheiros captura a aba no próprio navegador.
 const CAPTURAS = ['capturar-diagrama', 'capturar-diagrama-ribeira'];
 
 const json = (error: string, status: number) => Response.json({ error }, { status });
@@ -43,7 +43,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ arquivo:
     const { default: html } = await (chave === 'tiete_pinheiros'
       ? import('@/conteudo/legado/sumario_cheias_tiete_pinheiros')
       : import('@/conteudo/legado/sumario_cheias_ribeira_iguape'));
-    // Sem captura, o diagrama (iframe de outro domínio) só sai colorido com a opção do navegador.
+    // Sem captura no servidor, o diagrama do Ribeira (iframe de outro domínio) só sai colorido com a opção do navegador.
     let pagina = html.replaceAll('Imprimindo com o diagrama ao vivo.', 'Imprimindo com o diagrama ao vivo: para sair com as cores, marque “Gráficos de plano de fundo” em Mais configurações na janela de impressão.');
     if (chave === 'ribeira_iguape') pagina = comVolumeCopel(pagina);
     return new Response(pagina, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'X-Frame-Options': 'SAMEORIGIN', 'Cache-Control': 'private, no-store' } });

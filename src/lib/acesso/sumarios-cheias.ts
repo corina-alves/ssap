@@ -59,9 +59,9 @@ export const SALAS_SUMARIOS = [...new Set(Object.values(SUMARIOS).flatMap((s) =>
 // ---------------------------------------------------------------------------
 
 const API_V2 = SIBH_API_V2;
-const API_V1 = SIBH_API_V1; // comportas das barragens
+const API_V1 = SIBH_API_V1; // comportas das barragens (dams) e o histórico de mudanças delas (events)
 const CAMINHOS_V2 = ['measurements', 'measurements/now', 'parameters'];
-const CAMINHOS_V1 = ['dams'];
+const CAMINHOS_V1 = ['dams', 'events'];
 
 /**
  * Repassa uma consulta à API pública do SIBH (só os caminhos permitidos), com
