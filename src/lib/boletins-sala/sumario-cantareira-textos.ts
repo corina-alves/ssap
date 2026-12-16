@@ -29,6 +29,26 @@ export function statusDescarga(l: Pick<LinhaDescarga, 'atual' | 'variacao'>): st
   return l.variacao.valor > 0 ? 'Aumentada' : 'Reduzida';
 }
 
+/**
+ * Observação da tabela de descargas (texto da Sala, 16/12/2026) com as vazões
+ * que o operador digitou em "Vazão programada", na ordem da tabela. A represa
+ * sem número digitado fica de fora; sem nenhuma, a observação fica vazia (e
+ * não sai no PDF). O número sai como foi digitado ("5", "5,5").
+ */
+export function observacaoDescargas(linhas: { nome: string; prog: string }[]): string {
+  const vazoes = linhas.flatMap((l) => {
+    const m = l.prog.match(/\d+(?:[.,]\d+)?/);
+    return m ? [`${m[0].replace('.', ',')} m³/s para a represa ${l.nome.trim()}`] : [];
+  });
+  if (!vazoes.length) return '';
+  const varias = vazoes.length > 1;
+  return (
+    `Conforme estabelecido no Plano de Operação das Represas para o período de cheias, ${varias ? 'as vazões de descarga recomendadas são' : 'a vazão de descarga recomendada é'} de ${juntar(vazoes)}. ` +
+    `Considerando as condições hidrológicas da bacia e as previsões meteorológicas disponíveis, ${varias ? 'as descargas poderão ser ajustadas' : 'a descarga poderá ser ajustada'} de forma a convergir para ${varias ? 'os valores recomendados' : 'o valor recomendado'}, ` +
+    `buscando assegurar a recomposição ${varias ? 'dos volumes de espera das respectivas represas' : 'do volume de espera da represa'}.`
+  );
+}
+
 // ---------------------------------------------------------------- situação de operação (Res. ANA/DAEE 614/2010)
 
 type Operacao = { nome: string; sit: SituacaoOperacao | null; cota: number | null; alvo: number | null; maxNormal: number | null };

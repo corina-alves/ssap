@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import type { PostoJusante, ReferenciaPae } from '@/conteudo/sumario-cantareira';
 import type { DadosSumario } from '@/lib/boletins-sala/sumario-cantareira-regras';
+import { observacaoDescargas } from '@/lib/boletins-sala/sumario-cantareira-textos';
 import { atualizarAcao, diagramaAcao, referenciaAcao, salvarEdicoesAcao, type Resultado } from './actions';
 import { DocumentoSumario } from './documento';
 
@@ -43,6 +44,25 @@ function recolher(raiz: HTMLElement): Record<string, string> {
     if (texto && texto !== (el.dataset.auto ?? '').trim()) saida[k] = texto;
   }
   return saida;
+}
+
+/**
+ * Observação das descargas ao digitar a vazão programada (ou o nome da represa):
+ * refaz o texto pronto com o que está na tabela. Se o operador não mexeu na
+ * observação, ela acompanha; se mexeu, fica a dele (só o valor de referência muda).
+ */
+function refazerObsDescargas(raiz: HTMLElement) {
+  const obs = raiz.querySelector<HTMLElement>('[data-k="obs:descargas"]');
+  if (!obs) return;
+  const linhas = [...raiz.querySelectorAll<HTMLElement>('[data-k^="desc:"][data-k$=":prog"]')].map((el) => {
+    const k = el.dataset.k!.slice(0, -':prog'.length);
+    const nome = raiz.querySelector<HTMLElement>(`[data-k="${k}:nome"]`);
+    // nome apagado volta ao das APIs ao salvar: a observação já usa ele
+    return { nome: nome?.innerText.trim() || nome?.dataset.auto || '', prog: el.innerText };
+  });
+  const novo = observacaoDescargas(linhas);
+  if (obs.innerText.trim() === (obs.dataset.auto ?? '').trim()) obs.innerText = novo;
+  obs.dataset.auto = novo;
 }
 
 export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editavel, postosAtuais, postosDisponiveis, paeAtual }: Props) {
@@ -105,6 +125,13 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
     await rodar('Desfazendo…', () => salvarEdicoesAcao(id, {}));
   }
 
+  function aoDigitar(e: FormEvent<HTMLDivElement>) {
+    const k = (e.target as HTMLElement).closest<HTMLElement>('[data-k]')?.dataset.k;
+    if (!k) return;
+    setSujo(true);
+    if (/^desc:.+:(prog|nome)$/.test(k)) refazerObsDescargas(caixa.current!);
+  }
+
   /** Colar só o texto (sem a formatação de onde veio). */
   function colar(e: ClipboardEvent<HTMLDivElement>) {
     if (!(e.target as HTMLElement).closest('[contenteditable="true"]')) return;
@@ -162,7 +189,7 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
           {ocupado ?? (aviso?.texto || (sujo ? 'Alterações não salvas.' : editavel ? 'Clique em qualquer campo do documento para editar.' : 'Sumário emitido: só leitura.'))}
         </span>
       </div>
-      <div ref={caixa} key={versao} onInput={(e) => (e.target as HTMLElement).closest('[data-k]') && setSujo(true)} onPaste={colar}>
+      <div ref={caixa} key={versao} onInput={aoDigitar} onPaste={colar}>
         <DocumentoSumario
           referenciaMs={referenciaMs}
           dados={dados}
