@@ -13,7 +13,7 @@ import {
   variacaoVolume,
 } from '../src/lib/boletins-sala/sumario-cantareira-regras';
 import { type LinhaPosto } from '../src/lib/boletins-sala/sumario-cantareira-regras';
-import { observacaoDescargas, statusDescarga, textosDiagnostico } from '../src/lib/boletins-sala/sumario-cantareira-textos';
+import { statusDescarga, textosDiagnostico } from '../src/lib/boletins-sala/sumario-cantareira-textos';
 import { somarDias } from '../src/lib/integracoes/comum';
 import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
 
@@ -261,26 +261,4 @@ test('referências do PAE: as 4 barragens na ordem do modelo; Jaguari/Jacareí c
   assert.equal(situacaoOperacao(838.82, 844, 844), 'normal');
   assert.equal(situacaoOperacao(844, 844, 844), 'normal');
   assert.equal(situacaoOperacao(844.2, 844, 844), 'emergencia');
-});
-
-test('observação das descargas: o texto da Sala com as vazões digitadas em Vazão programada', () => {
-  const linhas = (c: string, a: string) => [
-    { nome: 'Jaguari/Jacareí', prog: '' },
-    { nome: 'Cachoeira', prog: c },
-    { nome: 'Atibainha', prog: a },
-    { nome: 'Paiva Castro', prog: 'manter' },
-  ];
-  assert.equal(
-    observacaoDescargas(linhas('5', '6')),
-    'Conforme estabelecido no Plano de Operação das Represas para o período de cheias, as vazões de descarga recomendadas são de 5 m³/s para a represa Cachoeira e 6 m³/s para a represa Atibainha. Considerando as condições hidrológicas da bacia e as previsões meteorológicas disponíveis, as descargas poderão ser ajustadas de forma a convergir para os valores recomendados, buscando assegurar a recomposição dos volumes de espera das respectivas represas.',
-  );
-  // o número como foi digitado (ponto vira vírgula), sem a unidade que o operador escreveu
-  assert.match(observacaoDescargas(linhas('5,5 m³/s', '6.0')), /de 5,5 m³\/s para a represa Cachoeira e 6,0 m³\/s para a represa Atibainha\./);
-  // uma represa só: no singular
-  assert.equal(
-    observacaoDescargas(linhas('', '6')),
-    'Conforme estabelecido no Plano de Operação das Represas para o período de cheias, a vazão de descarga recomendada é de 6 m³/s para a represa Atibainha. Considerando as condições hidrológicas da bacia e as previsões meteorológicas disponíveis, a descarga poderá ser ajustada de forma a convergir para o valor recomendado, buscando assegurar a recomposição do volume de espera da represa.',
-  );
-  // sem vazão programada: observação vazia (não sai no PDF)
-  assert.equal(observacaoDescargas(linhas('', '')), '');
 });

@@ -16,7 +16,7 @@ import {
   type ReferenciaPae,
 } from '@/conteudo/sumario-cantareira';
 import type { AreaChuva, DadosSumario, LinhaDescarga, LinhaPosto, ValorDia } from '@/lib/boletins-sala/sumario-cantareira-regras';
-import { observacaoDescargas, statusDescarga, textosDiagnostico } from '@/lib/boletins-sala/sumario-cantareira-textos';
+import { DESCARGAS_RECOMENDADAS, statusDescarga, textosDiagnostico } from '@/lib/boletins-sala/sumario-cantareira-textos';
 import { ConfigurarPae, ConfigurarPostos } from './componentes';
 import { DiagramaSumario } from './diagrama';
 
@@ -192,7 +192,7 @@ function Cabecalho({ referenciaMs, copia }: { referenciaMs: number; copia?: bool
   );
 }
 
-/** Observação livre do operador, logo abaixo da tabela (vazia não sai no PDF); `auto`: o texto pronto, quando a seção tem um. */
+/** Observação livre do operador, logo abaixo da tabela (vazia não sai no PDF); `auto`: o texto padrão, quando a seção tem um. */
 const Observacao = ({ k, auto }: { k: string; auto?: string }) => <Ed k={k} auto={auto} tag="div" className="sc-obs" dica="Clique para escrever uma observação (opcional)" />;
 
 /** Aviso de seção indisponível ou parcial (fica no documento: indisponibilidade também é informação). */
@@ -234,13 +234,6 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
     .sort()
     .at(-1);
   const diag = textosDiagnostico(dados, referenciaMs);
-  // observação das descargas: o texto da Sala com as vazões digitadas em "Vazão programada" (o editor refaz ao digitar)
-  const obsDescargas = observacaoDescargas(
-    linhasDescarga.map((l) => {
-      const k = `desc:${slug(l.nome)}`;
-      return { nome: edicoes[`${k}:nome`] ?? l.nome, prog: edicoes[`${k}:prog`] ?? '' };
-    }),
-  );
   // situação de operação para controle de cheias (Res. ANA/DAEE 614/2010) com os valores que valem na tabela
   // (os do operador, se ele mudou a cota atual ou a cota-alvo); fora de outubro a junho a resolução não se aplica
   const noPeriodo = emControleDeCheias(Number(new Date(referenciaMs - 3 * HORA).toISOString().slice(5, 7)));
@@ -518,7 +511,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             auto={`Vazão atual: vazão descarregada, média diária do Sistema Produtor/Sabesp${dataDescarga ? ` (dado de ${diaBr(dataDescarga)})` : ''}; variação 24h: vazão descarregada do dia menos a do dia anterior (a mesma variável da vazão atual), e o status, pela mesma comparação. Em itálico, a programação informada pelo operador. Atualização: ${quando(descargas?.coletadoEm)}.`}
           />
           <Aviso k="descargas.aviso" mensagem={descargas?.mensagem} coletada={!!descargas} />
-          <Observacao k="obs:descargas" auto={obsDescargas} />
+          {/* texto padrão da Sala (valores fixos, não da vazão programada); o operador muda quando precisar */}
+          <Observacao k="obs:descargas" auto={DESCARGAS_RECOMENDADAS} />
 
           <TituloSecao k="titulo.postos" texto="CONDIÇÕES EM POSTOS DE MONITORAMENTO A JUSANTE" secao="postos" acoes={acoes} />
           <table className="sc-tabela sc-tabela--postos">
