@@ -11,12 +11,15 @@
  * ponto real e os rios seguem a hidrografia (painel_interativo/posicoes-mapa.ts).
  */
 
+import type { RegraOperacao } from './operacao-emae';
+
 /** Variáveis do SSD usadas nos diagramas. */
 export const VD = { chuva: 1, vazao: 3, afluente: 4, descarregada: 5, natural: 6, captada: 8, volumePct: 10, volumeHm3: 11, nivel: 12, defluente: 13 } as const;
 
 export type Ancora = 'start' | 'middle' | 'end';
-/** Valor do SSD (local:variável) desenhado em (x, y). */
-export type Valor = { space: number; v: number; x: number; y: number; ancora?: Ancora; rotulo?: string };
+/** Valor do SSD (local:variável) desenhado em (x, y). `semTexto`: só para a água da ligação correr (o número já está no nó). */
+/** `compacto` (vazão descarregada): só "mês: …" em cima do valor, sem a palavra "descarregada" (a cor já diz) */
+export type Valor = { space: number; v: number; x: number; y: number; ancora?: Ancora; rotulo?: string; semTexto?: boolean; compacto?: boolean };
 /** `semMapa`: só no esquema (sem sentido sobre o mapa, como a divisa entre bacias) */
 export type Texto = { texto: string; x: number; y: number; ancora?: Ancora; giro?: number; semMapa?: boolean };
 
@@ -30,6 +33,12 @@ export type Ligacao = {
   rotulo?: Texto;
   /** no mapa ([lat, lon]): ponto real da ponta solta (início ou fim) e pontos por onde a linha passa */
   mapa?: { inicio?: [number, number]; fim?: [number, number]; via?: [number, number][] };
+  /**
+   * Trecho que pode correr ao contrário (Rio Pinheiros, com bombeamento): com
+   * algum destes valores negativo, a água corre do último ponto para o primeiro
+   * (e a vazão do trecho conta pelo módulo). Sem dado, fica no sentido dos pontos.
+   */
+  sentido?: { space: number; v: number }[];
 };
 
 /** `municipio`: vai na dica (posto, pluviômetro). */
@@ -57,6 +66,59 @@ export type SituacaoPosto = (typeof SITUACOES_POSTO)[number];
  */
 export type PostoAna = { codigo: string; dx?: number; dy?: number; ancora?: Ancora };
 
+/**
+ * Estrutura da EMAE (planilha horária, pelo SAISP): `space` é o código próprio
+ * dela (9201 em diante, ESTRUTURAS_EMAE em diagrama-alto-tiete.ts), com a cota
+ * em `<space>:12` (m, já no referencial IGG) e a vazão em `<space>:3` (m³/s;
+ * negativa = bombeamento). O valor vai em (dx, dy). `cotas`: as cotas a
+ * mostrar no modo Nível, cada uma com o lado dela (padrão: só a da própria
+ * estrutura); a usina elevatória tem uma de cada lado. `regra`: a situação
+ * operacional pela vazão (operacao-emae.ts); `semVazao`: a planilha não traz a
+ * vazão dela (Barragem Móvel); `empilhar`: uma cota por linha.
+ */
+export type EstruturaEmae = {
+  space: number;
+  dx?: number;
+  dy?: number;
+  ancora?: Ancora;
+  cotas?: { space: number; rotulo: string }[];
+  regra?: RegraOperacao;
+  semVazao?: boolean;
+  empilhar?: boolean;
+};
+
+/**
+ * Comportas de uma barragem, pelo último evento no SIBH (API v1 /dams, id
+ * `barragem`): uma marca por comporta, nos ids que o SIBH usa ("1"…; "F-1"… as
+ * de fundo), em (dx, dy) a partir do símbolo. Valor em chaveComporta: 1 aberta,
+ * 0 fechada; sem valor = sem informação (nunca fechada por falta de dado).
+ */
+export type ComportasBarragem = {
+  barragem: number;
+  superficie: string[];
+  fundo?: string[];
+  dx?: number;
+  dy?: number;
+};
+
+/** Chave do valor de uma comporta (1 aberta, 0 fechada; data e hora da manobra). */
+export const chaveComporta = (barragem: number, id: string) => `comporta:${barragem}:${id}`;
+
+/** Desenho das comportas (unidades do desenho): célula, vão entre células, separação das de fundo e margem da moldura. */
+export const CELULA_COMPORTA = { largura: 22, altura: 9, vao: 2.5, fundo: 7, margem: 3 } as const;
+
+/**
+ * Até onde vai a barra das comportas a partir do centro (no rio): as de
+ * superfície centradas no rio, as de fundo embaixo delas.
+ */
+export function extensaoComportas(c: ComportasBarragem) {
+  const { largura, altura, vao, fundo, margem } = CELULA_COMPORTA;
+  const h = (n: number) => (n ? n * altura + (n - 1) * vao : 0);
+  const meia = h(c.superficie.length) / 2;
+  const nf = c.fundo?.length ?? 0;
+  return { acima: meia + margem, abaixo: meia + (nf ? fundo + h(nf) : 0) + margem, meiaLargura: largura / 2 + margem };
+}
+
 export type No =
   | (Base & {
       tipo: 'reservatorio';
@@ -70,7 +132,8 @@ export type No =
       espelhar?: boolean;
     })
   | (Base & {
-      tipo: 'posto' | 'eeab' | 'eta' | 'estrutura' | 'uhe' | 'cidade' | 'pluviometro';
+      /** `barragem`: barragem com comportas; `elevatoria`: usina elevatória (bombeia nos dois sentidos) */
+      tipo: 'posto' | 'eeab' | 'eta' | 'estrutura' | 'uhe' | 'cidade' | 'pluviometro' | 'barragem' | 'elevatoria';
       prefixo?: string;
       valor?: Omit<Valor, 'x' | 'y'> & { dx: number; dy: number };
       /** posição do nome em relação ao símbolo */
@@ -79,6 +142,10 @@ export type No =
       ana?: PostoAna;
       /** pluviômetro do SIBH: station_prefix_id */
       pluvio?: number;
+      emae?: EstruturaEmae;
+      comportas?: ComportasBarragem;
+      /** giro do símbolo (graus): barragem num rio vertical */
+      giro?: number;
     });
 
 /**
@@ -122,6 +189,14 @@ export type Diagrama = {
   zoom?: boolean;
   /** postos do SIBH coloridos pela situação nas cotas de referência (atenção, alerta, emergência, extravasamento) */
   cotas?: boolean;
+  /** volumes dos reservatórios num cartão por represa acima do desenho, que fica com a largura toda (sem a coluna ao lado) */
+  volumesAcima?: boolean;
+  /**
+   * Multiplica o tamanho dos textos (e a distância dos rótulos ao símbolo), sem
+   * aumentar símbolos nem linhas: para o desenho muito largo, que a tela reduz
+   * muito. Sem ela, 1 (os textos do jeito de sempre).
+   */
+  escalaTexto?: number;
 };
 
 const { vazao, descarregada: desc, natural, captada } = VD;

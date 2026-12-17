@@ -14,6 +14,7 @@ import {
   SecaoVolume,
   SistemasPainel,
 } from '../../painel/corpo';
+import { DiagramaAltoTiete } from './diagrama-alto-tiete';
 import { DiagramaPiracicaba } from './diagrama-piracicaba';
 import { BASE_ACESSO, endereco, linksSistemas, MolduraPainel } from './moldura';
 import { DiagramaParaiba } from './paraiba-do-sul/diagrama';
@@ -122,7 +123,7 @@ export function PaginaSistemas({ data, hoje, base = BASE_ACESSO, usuario, busca 
  */
 const BACIAS = [
   { chave: 'piracicaba', nome: 'Bacia do Piracicaba', pronto: true },
-  { chave: 'alto-tiete', nome: 'Bacia do Alto Tietê', pronto: false },
+  { chave: 'alto-tiete', nome: 'Bacia do Alto Tietê', pronto: true },
 ] as const;
 
 /** Diagramas Hidrológicos: submenu das bacias e o diagrama unifilar da escolhida (?bacia=). */
@@ -149,6 +150,7 @@ export function PaginaDiagramas({ data, hoje, base = BASE_ACESSO, usuario, busca
           <i className="bi bi-diagram-2-fill" /> Diagrama unifilar — {bacia.nome}
         </h2>
         {bacia.chave === 'piracicaba' && <DiagramaPiracicaba data={data} hoje={hoje} />}
+        {bacia.chave === 'alto-tiete' && <DiagramaAltoTiete data={data} hoje={hoje} />}
         {!bacia.pronto && (
           <div className="pi-bacia-preparo">
             <i className="bi bi-tools" />

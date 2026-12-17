@@ -61,6 +61,14 @@ export const chaveVazao = (id: number) => `sibh-vazao:${id}`;
 export const chaveSituacao = (id: number) => `sibh-situacao:${id}`;
 export const chaveCota = (k: 'atencao' | 'alerta' | 'emergencia' | 'extravasamento', id: number) => `sibh-cota-${k}:${id}`;
 
+/**
+ * Variação do nível em ~1 h (m) e tendência (1 subindo, −1 descendo, 0 estável,
+ * pela regra do Chuva Agora) de um posto do SIBH: só no dia de hoje, nos
+ * diagramas que pedem (Bacia do Alto Tietê).
+ */
+export const chaveVariacao = (id: number) => `sibh-var1h:${id}`;
+export const chaveTendencia = (id: number) => `sibh-tend:${id}`;
+
 /** "2,03 m" ou "48,59 m³/s" (ou "—") de um posto do SIBH. */
 export function textoSibh(valores: ValoresSsd, id: number, qual: 'nivel' | 'vazao'): string {
   const x = valores[qual === 'nivel' ? chaveNivel(id) : chaveVazao(id)];
@@ -88,6 +96,21 @@ export const valorDe = (valores: ValoresSsd, c?: { space: number; v: number }) =
  * Rio sem dado continua correndo.
  */
 export const semVazao = (l: { tipo: string; valor?: { space: number; v: number } }, q: number | null) => (q === null ? l.tipo !== 'rio' && !!l.valor : q <= 0);
+
+type Trecho = { pontos: [number, number][]; setas?: number[]; valor?: { space: number; v: number }; sentido?: { space: number; v: number }[] };
+
+/**
+ * A ligação no sentido em que a água corre agora: o trecho reversível (Rio
+ * Pinheiros) vai ao contrário com algum dos valores de `sentido` negativo
+ * (bombeamento), e a vazão dele conta pelo módulo. Sem dado, fica no sentido
+ * dos pontos. As setas ficam no mesmo lugar, viradas.
+ */
+export function noSentido<L extends Trecho>(l: L, valores: ValoresSsd): { l: L; q: number | null; inverso: boolean } {
+  const inverso = !!l.sentido?.some((s) => (valorDe(valores, s) ?? 0) < 0);
+  const q0 = valorDe(valores, l.valor);
+  const q = l.sentido && q0 !== null ? Math.abs(q0) : q0;
+  return { l: inverso ? { ...l, pontos: [...l.pontos].reverse(), setas: l.setas?.map((f) => 1 - f) } : l, q, inverso };
+}
 
 /** Duração de um ciclo da água correndo: mais rápida quanto maior a vazão (escala log; sem dado, velocidade média). */
 export const duracaoFluxo = (passo: number, q: number | null) => passo / (q === null ? 20 : 12 + 22 * Math.log10(1 + q));

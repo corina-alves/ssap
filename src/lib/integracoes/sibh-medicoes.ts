@@ -223,3 +223,30 @@ export function leitura(med: Medicao[] | null, alvo: number): Record<string, { n
   }
   return Object.fromEntries(Object.entries(melhor).map(([id, m]) => [id, { nivel: m.nivel, vazao: m.vazao }]));
 }
+
+// ---------------------------------------------------------------- comportas das barragens
+
+/** Comporta no último evento de uma barragem: id ("F-1" = de fundo) e status como o SIBH manda ("true" = aberta). */
+export type ComportaSibh = { id: string; status: string };
+/** Último evento de comportas de uma barragem; `inicio` = hora da manobra (ISO, UTC). */
+export type EventoBarragem = { id: number | undefined; inicio: string | null; comportas: ComportaSibh[] };
+
+type BarragemSibh = { id?: number; last_event?: { start_date?: unknown; options?: { gates?: Record<string, { id?: unknown; status?: unknown }> } }[] };
+
+/**
+ * Último evento de comportas das barragens `ids` (API v1 /dams, sem login, uma
+ * consulta para todas). Sem cache: quem chama guarda. Comporta fora do evento
+ * não aparece (nunca vira aberta nem fechada aqui).
+ */
+export async function ultimoEventoBarragens(ids: number[]): Promise<EventoBarragem[]> {
+  const j = await buscarJson(`${SIBH_API_V1}dams?${ids.map((i) => `ids[]=${i}`).join('&')}&with_last_event=true&custom_fields[]=last_event`, { timeoutMs: 30_000 });
+  if (!Array.isArray(j)) throw new Error('resposta inesperada do SIBH (dams)');
+  return (j as BarragemSibh[]).map((b) => {
+    const e = b?.last_event?.[0];
+    return {
+      id: b?.id,
+      inicio: typeof e?.start_date === 'string' ? e.start_date : null,
+      comportas: Object.values(e?.options?.gates ?? {}).map((g) => ({ id: String(g.id ?? ''), status: String(g.status) })),
+    };
+  });
+}

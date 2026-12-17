@@ -1,3 +1,4 @@
+import { DIAGRAMA_ALTO_TIETE } from '@/conteudo/diagrama-alto-tiete';
 import { DIAGRAMA_PARAIBA } from '@/conteudo/diagrama-paraiba';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { DIAGRAMAS_UNIFILARES, ehPostoSibh, postosSibhDe } from '@/conteudo/diagramas-unifilares';
@@ -5,6 +6,7 @@ import { hojeSp, somarDias } from '../integracoes/comum';
 import { instante, medicoes, type Medicao } from '../integracoes/sibh-medicoes';
 import type { Ponto } from '../integracoes/ssd';
 import { chuvaRadarDia, pontosDiarios, pontosMensais, VAR } from './painel-interativo';
+import { INTERVALO_VARIACAO_SEG, tendenciaDe, type Tendencia } from './situacao-rios';
 
 /**
  * Operação do Sistema Cantareira e vazões para as Bacias PCJ (painel
@@ -89,8 +91,8 @@ export const POSTOS_CONTROLE: { chave: ChavePosto; nome: string; rio: string; pr
 ];
 
 const cantareira = DIAGRAMAS_UNIFILARES.cantareira!;
-/** Diagramas com postos do SIBH: os dos sistemas produtores e os das bacias (Paraíba do Sul e Piracicaba). */
-const DIAGRAMAS_COM_POSTOS = [...Object.values(DIAGRAMAS_UNIFILARES), DIAGRAMA_PARAIBA, DIAGRAMA_PIRACICABA];
+/** Diagramas com postos do SIBH: os dos sistemas produtores e os das bacias (Paraíba do Sul, Piracicaba e Alto Tietê). */
+const DIAGRAMAS_COM_POSTOS = [...Object.values(DIAGRAMAS_UNIFILARES), DIAGRAMA_PARAIBA, DIAGRAMA_PIRACICABA, DIAGRAMA_ALTO_TIETE];
 /**
  * Os únicos postos do SIBH que as leituras e os gráficos consultam. Posto em
  * mais de um diagrama (os do Cantareira estão também no da Bacia do
@@ -232,8 +234,13 @@ export type ValorPosto = { valor: number; data: string; hora?: string };
  * sibh-nivel:<id> e sibh-vazao:<id>): hoje, a leitura mais recente das últimas
  * 3 h; dia que já acabou, a média do dia.
  */
-/** `esperaMaxSeg` (hoje): passado esse tempo, a cópia guardada da última hora, sem esperar o SIBH (diagrama da Bacia do Piracicaba). */
-export async function leiturasPostos(ids: number[], data: string, esperaMaxSeg?: number): Promise<Record<string, ValorPosto | null>> {
+/**
+ * `esperaMaxSeg` (hoje): passado esse tempo, a cópia guardada da última hora, sem esperar o SIBH (diagrama da Bacia do Piracicaba).
+ * `variacao` (hoje): também a variação do nível em ~1 h (sibh-var1h:<id>, m) e a
+ * tendência (sibh-tend:<id>: 1 subindo, −1 descendo, 0 estável), pela regra do
+ * Chuva Agora (situacao-rios.ts); sem leitura de ~1 h antes, nenhuma das duas.
+ */
+export async function leiturasPostos(ids: number[], data: string, esperaMaxSeg?: number, variacao = false): Promise<Record<string, ValorPosto | null>> {
   const ord = [...new Set(ids)].filter((id) => POSTOS.has(id)).sort((a, b) => a - b);
   if (!ord.length) return {};
   const hoje = data === hojeSp();
@@ -256,8 +263,23 @@ export async function leiturasPostos(ids: number[], data: string, esperaMaxSeg?:
         saida[chaveValor] = { valor: u[qual]!, data: diaSp(u.t), hora: horaSp(u.t) };
       } else saida[chaveValor] = { valor: arred(media(com.map((l) => l[qual]!))!), data };
     }
+    if (variacao && hoje) Object.assign(saida, variacaoNivel(ls, id));
   }
   return saida;
+}
+
+const TENDENCIA_NUM: Record<Tendencia, number> = { elevacao: 1, reducao: -1, estavel: 0 };
+
+/** Variação do nível em ~1 h e a tendência de um posto, das leituras em ordem de tempo (vazio sem leitura de ~1 h antes). */
+export function variacaoNivel(ls: Leitura[], id: number): Record<string, ValorPosto> {
+  const com = ls.filter((l) => l.nivel !== null);
+  const u = com.at(-1);
+  if (!u) return {};
+  const antes = com.findLast((l) => u.t - l.t >= INTERVALO_VARIACAO_SEG * 1000);
+  if (!antes) return {};
+  const d = arred(u.nivel! - antes.nivel!) || 0; // sem −0
+  const quando = { data: diaSp(u.t), hora: horaSp(u.t) };
+  return { [`sibh-var1h:${id}`]: { valor: d, ...quando }, [`sibh-tend:${id}`]: { valor: TENDENCIA_NUM[tendenciaDe(u.nivel! - antes.nivel!)], ...quando } };
 }
 
 // ------------------------------------------------------------------ SSD
