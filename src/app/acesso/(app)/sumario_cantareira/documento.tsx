@@ -325,7 +325,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             auto={`Fontes: rede telemétrica do SIBH — SP Águas (24 h até a referência: dado do radar na bacia de contribuição${(hidromet?.areas ?? [])
               .filter((a) => a.origem === 'radares')
               .map((a) => `; ${a.rotulo}: média dos pontos de radar ao longo do rio — ${pontosRadarTexto(a)}`)
-              .join('')}) · previsão meteorológica: Open-Meteo (média de 9 pontos em cada bacia, a partir da referência). Atualização: ${quando(hidromet?.coletadoEm)}.`}
+              .join('')}) · previsão meteorológica: Open-Meteo (média de 9 pontos em cada bacia, a partir da referência).`}
           />
           <Aviso k="hidromet.aviso" mensagem={hidromet?.mensagem} coletada={!!hidromet} />
           <Observacao k="obs:hidromet" />
@@ -375,7 +375,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="reservatorios.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Fonte: Sistema Produtor/Sabesp (médias diárias)${dataSsd ? `; dado de ${diaBr(dataSsd)}` : ''}. Variação de volume (24h): volume útil do dia menos o do dia anterior, em pontos percentuais. Atualização: ${quando(reservatorios?.coletadoEm)}.`}
+            auto={`Fonte: Sistema Produtor/Sabesp (médias diárias)${dataSsd ? `; dado de ${diaBr(dataSsd)}` : ''}. Variação de volume (24h): volume útil do dia menos o do dia anterior, em pontos percentuais.`}
           />
           <Aviso k="reservatorios.aviso" mensagem={reservatorios?.mensagem} coletada={!!reservatorios} />
           <Observacao k="obs:reservatorios" />
@@ -508,7 +508,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="descargas.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Vazão atual: vazão descarregada, média diária do Sistema Produtor/Sabesp${dataDescarga ? ` (dado de ${diaBr(dataDescarga)})` : ''}; variação 24h: vazão descarregada do dia menos a do dia anterior (a mesma variável da vazão atual), e o status, pela mesma comparação. Em itálico, a programação informada pelo operador. Atualização: ${quando(descargas?.coletadoEm)}.`}
+            auto={`Vazão atual: vazão descarregada, média diária do Sistema Produtor/Sabesp${dataDescarga ? ` (dado de ${diaBr(dataDescarga)})` : ''}; variação 24h: vazão descarregada do dia menos a do dia anterior (a mesma variável da vazão atual), e o status, pela mesma comparação.`}
           />
           <Aviso k="descargas.aviso" mensagem={descargas?.mensagem} coletada={!!descargas} />
           {/* texto padrão da Sala (valores fixos, não da vazão programada); o operador muda quando precisar */}
@@ -574,7 +574,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="postos.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Classificação pelas cotas de referência dos postos no SIBH — SP Águas (as mesmas do Chuva Agora). Nível e vazão: leitura no horário do boletim ou, sem ela, a mais recente antes dele (com a data e a hora entre parênteses); variação e tendência: em relação às leituras de 24 h e de 72 h antes (± 30 min). Atualização: ${quando(postos?.coletadoEm)}.`}
+            auto={`Classificação pelas cotas de referência dos postos no SIBH — SP Águas (as mesmas do Chuva Agora). Nível e vazão: leitura no horário do boletim ou, sem ela, a mais recente antes dele (com a data e a hora entre parênteses); variação e tendência: em relação às leituras de 24 h e de 72 h antes (± 30 min).`}
           />
           <Aviso k="postos.aviso" mensagem={postos?.mensagem} coletada={!!postos} />
           <Observacao k="obs:postos" />
@@ -608,8 +608,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             className="sc-nota"
             auto={
               diagrama?.chave === 'piracicaba' || !diagrama
-                ? `Diagrama unifilar da Bacia do Piracicaba (o do Painel de Segurança Hídrica)${diagrama ? ` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}` : ''}: represas e túneis do Cantareira pelo Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada; * dado de dia anterior); postos do SIBH com nível, vazão e a cor da situação pelas cotas de referência (as do Chuva Agora); chuva acumulada pelos pluviômetros do SIBH. Atualização: ${quando(diagrama?.coletadoEm)}.`
-                : `Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}`}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH. Atualização: ${quando(diagrama.coletadoEm)}.`
+                ? `Diagrama unifilar da Bacia do Piracicaba (o do Painel de Segurança Hídrica)${diagrama ? ` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}` : ''}: represas e túneis do Cantareira pelo Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada; * dado de dia anterior); postos do SIBH com nível, vazão e a cor da situação pelas cotas de referência (as do Chuva Agora); chuva acumulada pelos pluviômetros do SIBH.`
+                : `Diagrama unifilar do Sistema Cantareira (o do Painel de Segurança Hídrica)${` na situação de ${diagrama.instante ? dataHoraBr(Date.parse(diagrama.instante)) : diaBr(diagrama.data)}`}: vazões, volumes e níveis do Sistema Produtor/Sabesp (médias diárias; em laranja, a vazão descarregada por cada represa, no canal de descarga; * dado de dia anterior), nível e vazão dos postos e chuva por radar do SIBH.`
             }
           />
           <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />
