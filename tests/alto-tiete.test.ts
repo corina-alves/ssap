@@ -9,7 +9,7 @@ import { BARRAGEM_MOVEL, BARRAGEM_PENHA, MAPA_PLANILHA } from '../src/conteudo/s
 import { estadosComportas } from '../src/app/acesso/painel_interativo/simbolos-unifilar';
 import { noSentido, semVazao, type ValoresSsd } from '../src/app/acesso/painel_interativo/valores-ssd';
 import { variacaoNivel, type Leitura } from '../src/lib/hidrologia/cantareira-operacao';
-import { filtrarAltoTiete, valoresComportas, valoresPlanilhaEmae } from '../src/lib/hidrologia/alto-tiete';
+import { comportasValendoEm, filtrarAltoTiete, valoresComportas, valoresPlanilhaEmae } from '../src/lib/hidrologia/alto-tiete';
 import { tendenciaDe } from '../src/lib/hidrologia/situacao-rios';
 
 const d = DIAGRAMA_ALTO_TIETE;
@@ -127,6 +127,17 @@ test('emae: de cada estrutura, a última hora com valor (célula vazia na linha 
   assert.deepEqual(valoresPlanilhaEmae('17/12/2026', [['cab'], ['cab']]), {});
 });
 
+test('emae no instante (Sumário do Tietê–Pinheiros): só as horas até ele; depois dele não conta', () => {
+  // planilha de teste (não operacional): Pedreira (cota e vazão) às 07h e às 08h
+  const linha = (hora: string, c: Record<number, string>) => Array.from({ length: 26 }, (_, k) => (k === 0 ? hora : (c[k] ?? '')));
+  const linhas = [['cab'], ['cab'], linha('7', { 2: '719.83', 3: '-50' }), linha('8', { 2: '719.78', 3: '-40' })];
+  assert.deepEqual(valoresPlanilhaEmae('17/12/2026', linhas, 0)['9205:3'], { valor: -50, data: '2026-12-17', hora: '07:00' });
+  assert.deepEqual(valoresPlanilhaEmae('17/12/2026', linhas, 1)['9205:3'], { valor: -40, data: '2026-12-17', hora: '08:00' });
+  // depois da última hora do dia: o dia todo; antes das 07h: nada do dia (nunca zero)
+  assert.deepEqual(valoresPlanilhaEmae('17/12/2026', linhas, 99), valoresPlanilhaEmae('17/12/2026', linhas));
+  assert.deepEqual(valoresPlanilhaEmae('17/12/2026', linhas, -1), {});
+});
+
 test('emae: sem vazão não há situação (nunca "desligado" ou "fechada" por falta de dado)', () => {
   assert.equal(statusBomba(null), null);
   assert.equal(statusUsinaSaoPaulo(null), null);
@@ -214,4 +225,18 @@ test('comportas: status estranho, comporta fora do evento ou SIBH sem resposta =
     [null, false, null, null, null, null],
   );
   assert.ok(estadosComportas(penha, {}).every((g) => g.aberta === null));
+});
+
+test('comportas num instante passado: vale a manobra até ele; depois dele ou sem data, sem informação', () => {
+  const todas = valoresComportas([
+    { id: 1, inicio: '2026-12-16T20:10:44.382Z', comportas: [{ id: '1', status: 'false' }] }, // 17:10 em Brasília
+    { id: 2, inicio: null, comportas: [{ id: 'F-1', status: 'true' }] },
+  ]);
+  const em = (iso: string) => comportasValendoEm(todas, Date.parse(iso));
+  assert.deepEqual(em('2026-12-16T17:09:00-03:00'), {}); // a manobra ainda não tinha acontecido
+  assert.deepEqual(em('2026-12-16T17:10:00-03:00'), { [chaveComporta(1, '1')]: { valor: 0, data: '2026-12-16', hora: '17:10' } });
+  assert.deepEqual(Object.keys(em('2026-12-17T07:00:00-03:00')), [chaveComporta(1, '1')]);
+  // a que ficou sem valor sai cinza no desenho, não fechada
+  const penha = barragens()[0]!;
+  assert.ok(estadosComportas(penha, em('2026-12-16T17:09:00-03:00') as ValoresSsd).every((g) => g.aberta === null));
 });

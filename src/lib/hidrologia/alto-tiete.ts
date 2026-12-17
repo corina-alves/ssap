@@ -2,7 +2,7 @@ import { DIAGRAMA_ALTO_TIETE, ESTRUTURAS_EMAE, ehEstruturaEmae } from '@/conteud
 import { chaveComporta, ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, VD } from '@/conteudo/diagramas-unifilares';
 import { MAPA_PLANILHA, volumeUtil } from '@/conteudo/sumario-automatico-tp';
 import { lembrar } from '../integracoes/cache';
-import { hojeSp } from '../integracoes/comum';
+import { hojeSp, somarDias } from '../integracoes/comum';
 import { emaeSaisp, instanteDaPosicao, numeroPlanilha, slotsHorarios } from '../integracoes/emae-saisp';
 import { cotasAlerta, ultimoEventoBarragens, type EventoBarragem } from '../integracoes/sibh-medicoes';
 import { diaSp, horaSp, leiturasPostos } from './cantareira-operacao';
@@ -73,11 +73,12 @@ export const valoresSsdAltoTiete = (pares: [number, number][], data: string) => 
  * a data e a hora dela. Cotas no referencial IGG e volume útil pela curva, como
  * no Sumário Executivo (MAPA_PLANILHA). Célula vazia o dia todo: sem valor.
  */
-export function valoresPlanilhaEmae(aba: string, linhas: string[][]): Valores {
+export function valoresPlanilhaEmae(aba: string, linhas: string[][], ate = Infinity): Valores {
   const slots = slotsHorarios(linhas);
   const ultima = (col: number | null) => {
     if (col === null) return null;
-    for (let i = slots.length - 1; i >= 0; i--) {
+    // `ate`: posição da última hora que conta (0 = 07h); sem ela, o dia todo
+    for (let i = Math.min(slots.length - 1, ate); i >= 0; i--) {
       const v = numeroPlanilha(slots[i]?.[col]);
       const t = instanteDaPosicao(aba, i);
       if (v !== null && Number.isFinite(t)) return { v, quando: { data: diaSp(t), hora: horaSp(t) } };
@@ -120,6 +121,40 @@ export async function valoresEmaeHoje(data: string): Promise<Valores> {
     { esperaMaxSeg: ESPERA_MAX_SEG, validadeMaxSeg: 6 * 3600 },
   );
   return l?.valor ?? {};
+}
+
+const HORA_MS = 3_600_000;
+const dmyDe = (ymd: string) => `${ymd.slice(8, 10)}/${ymd.slice(5, 7)}/${ymd.slice(0, 4)}`;
+
+/**
+ * Billings e estruturas da EMAE no instante `t` (Sumário Executivo do
+ * Tietê–Pinheiros, com o diagrama na Referência 2): de cada estrutura, a última
+ * hora lançada até `t` no dia operacional dele (07h → 07h) e, faltando, a última
+ * do dia anterior — sempre com a data e a hora da leitura. A planilha vem da
+ * mesma consulta guardada do sumário (até 31 dias atrás); SAISP fora: sem valor.
+ */
+export async function valoresEmaeEm(t: number): Promise<Valores> {
+  const dia = diaSp(t - 7 * HORA_MS); // dia operacional: antes das 07h, o da véspera
+  const p = await emaeSaisp(dmyDe(dia));
+  if (!p.ok) return {};
+  const posicao = Math.floor((t - instanteDaPosicao(p.aba, 0)) / HORA_MS);
+  const anterior = valoresPlanilhaEmae(dmyDe(somarDias(dia, -1)), p.linhas_anterior);
+  return { ...anterior, ...(posicao >= 0 ? valoresPlanilhaEmae(p.aba, p.linhas, posicao) : {}) };
+}
+
+/**
+ * Comportas no instante `t`: o último evento de cada barragem vale em `t` se a
+ * manobra foi até `t` (não houve outra depois dela). Manobra depois de `t`, ou
+ * sem data: sem valor ("sem informação"), porque o SIBH não publica o histórico.
+ */
+export async function valoresComportasEm(t: number): Promise<Valores> {
+  return comportasValendoEm(await valoresComportasHoje(hojeSp()), t);
+}
+
+/** Das comportas (último evento de cada barragem), as que valem em `t`: manobra com data e hora até `t`. */
+export function comportasValendoEm(todas: Valores, t: number): Valores {
+  const limite = `${diaSp(t)} ${horaSp(t)}`;
+  return Object.fromEntries(Object.entries(todas).filter(([, v]) => v?.data && v.hora && `${v.data} ${v.hora}` <= limite));
 }
 
 /**

@@ -226,3 +226,17 @@ button.sc-sit-em-selo:hover { border-color: var(--sc-azul); }
   .sc-diag-texto, .sc-diag-rotulo { font-size: 10px; line-height: 1.3; }
   .sc-notas { padding: 4px 8px; font-size: 8.5px; }
 }
+
+/* Diagrama da Bacia do Alto Tietê no quadro do Sumário Executivo de Cheias do Tietê–Pinheiros
+   (app/acesso/sumario_executivo_cheias/diagrama-alto-tiete): a página inteira é o diagrama, em fundo branco,
+   com o mesmo visual do diagrama deste sumário. */
+.sat-quadro { min-height: 100vh; padding: 4px; background: #fff; font-family: Arial, Helvetica, sans-serif; color: var(--sc-texto); }
+.sat-quadro .sc-unifilar { border: 0; padding: 0; }
+.sat-status { margin: 4px 2px 0; font-size: 11px; color: var(--sc-fraco); }
+.sat-status.is-erro { color: #b00020; }
+.sat-status.is-aviso { color: #b45309; }
+/* impresso junto com o sumário: a largura do quadro (folha em paisagem), sem a altura fixa do diagrama deste sumário */
+@media print {
+  .sat-quadro { min-height: 0; padding: 0; }
+  .sat-quadro .sc-unifilar .un-svg { height: auto; }
+}

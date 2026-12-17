@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { DesenhoUnifilar, MODOS, type Modo, type ValoresSsd } from '@/app/acesso/painel_interativo/unifilar';
+import { DIAGRAMA_ALTO_TIETE } from '@/conteudo/diagrama-alto-tiete';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { DIAGRAMAS_UNIFILARES, ehPostoSibh, VD, type Diagrama } from '@/conteudo/diagramas-unifilares';
 
@@ -108,7 +109,9 @@ function SituacaoEm({ instanteMs, rotulo, aoVer, ocupado }: { instanteMs: number
  * os valores gravados no sumário (os do instante da situação), sem nova
  * consulta às APIs: o da Bacia do Piracicaba desde 15/12/2026; os sumários
  * gravados antes seguem com o do Sistema Cantareira. Os botões de modo (só na
- * tela) trocam o que ele mostra; o PDF sai como estiver na tela.
+ * tela) trocam o que ele mostra; o PDF sai como estiver na tela. O da Bacia do
+ * Alto Tietê é o do Sumário Executivo de Cheias do Tietê–Pinheiros (desde
+ * 17/12/2026, no lugar do diagrama do SIBH).
  */
 export function DiagramaSumario({
   chave,
@@ -118,7 +121,7 @@ export function DiagramaSumario({
   aoVer,
   ocupado,
 }: {
-  chave: 'cantareira' | 'piracicaba';
+  chave: 'cantareira' | 'piracicaba' | 'alto-tiete';
   data: string;
   valores: ValoresSsd;
   /** instante da situação (null: sumário antigo, só o dia) */
@@ -141,7 +144,13 @@ export function DiagramaSumario({
         <SituacaoEm key={instanteMs ?? data} instanteMs={instanteMs} rotulo={rotulo} aoVer={aoVer} ocupado={ocupado} />
       </div>
       <div className="sc-unifilar-desenho">
-        <DesenhoUnifilar d={chave === 'piracicaba' ? DIAGRAMA_PIRACICABA : DIAGRAMA_SUMARIO} valores={valores} data={data} modo={modo} classe="un-svg sc-unifilar-svg" />
+        <DesenhoUnifilar
+          d={chave === 'piracicaba' ? DIAGRAMA_PIRACICABA : chave === 'alto-tiete' ? DIAGRAMA_ALTO_TIETE : DIAGRAMA_SUMARIO}
+          valores={valores}
+          data={data}
+          modo={modo}
+          classe="un-svg sc-unifilar-svg"
+        />
       </div>
     </div>
   );

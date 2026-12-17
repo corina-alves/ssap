@@ -1,6 +1,6 @@
 import 'server-only';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
-import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO } from '@/conteudo/diagramas-unifilares';
+import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, type Diagrama } from '@/conteudo/diagramas-unifilares';
 import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
 import { horaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
 import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
@@ -149,12 +149,20 @@ async function hidromet(ref: number): Promise<Hidromet> {
 
 // ---------------------------------------------------------------- reservatórios (SSD)
 
-async function reservatorios(ref: number): Promise<Reservatorios> {
+/** Represa de uma tabela do SSD (nome mostrado e local no SSD). */
+export type RepresaSsd = { nome: string; space: number };
+
+/**
+ * Cota, volume, afluência, defluência e variação de volume de cada represa no
+ * último dia até a referência (médias diárias do SSD). Também do sumário do
+ * Tietê–Pinheiros, com as represas do Alto Tietê.
+ */
+export async function reservatorios(ref: number, lista: readonly RepresaSsd[] = RESERVATORIOS): Promise<Reservatorios> {
   const data = diaSp(ref);
   const de = somarDias(data, -7);
   const serie = (space: number, v: number) => pontosDiarios(space, v, de, data).catch(() => []);
   const linhas: LinhaReservatorio[] = await Promise.all(
-    RESERVATORIOS.map(async (r) => {
+    lista.map(async (r) => {
       const [cota, volume, aflu, deflu] = await Promise.all([
         serie(r.space, VAR.nivel),
         serie(r.space, VAR.volumePct),
@@ -213,11 +221,11 @@ async function postos(ref: number, lista: PostoJusante[]): Promise<Postos> {
 // ---------------------------------------------------------------- execução das descargas (SSD)
 
 /** Vazão descarregada de cada represa: média diária do SSD do último dia até a referência e a variação para o dia anterior. */
-async function descargas(ref: number): Promise<Descargas> {
+export async function descargas(ref: number, lista: readonly RepresaSsd[] = RESERVATORIOS): Promise<Descargas> {
   const data = diaSp(ref);
   const de = somarDias(data, -7);
   const linhas: LinhaDescarga[] = await Promise.all(
-    RESERVATORIOS.map(async (r) => {
+    lista.map(async (r) => {
       const serie = await pontosDiarios(r.space, VAR.descarregada, de, data).catch(() => []);
       return {
         nome: r.nome,
@@ -252,14 +260,42 @@ const JANELA_POSTO_MS = 3 * HORA;
  * SIBH fora não derruba o SSD.
  */
 async function diagrama(instante: number): Promise<ValoresDiagrama> {
-  const d = DIAGRAMA_PIRACICABA;
   const t = Math.min(instante, Date.now());
   const data = diaSp(t);
-  const pares = paresDoDiagrama(d).map((p) => p.split(':').map(Number) as [number, number]);
+  const { valores, ssdVazio, semPostos, semChuva } = await valoresDoDiagramaEm(DIAGRAMA_PIRACICABA, t, 'diagrama-piracicaba');
+  const falhas = [ssdVazio && `${FONTE_SSD} sem dados`, semPostos && `${FONTE_SIBH} indisponível (postos sem valor)`, semChuva && `${FONTE_SIBH} (chuva) indisponível`].filter(Boolean);
+  return {
+    ...coleta(`${FONTE_SSD} · ${FONTE_SIBH}`, !ssdVazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
+    chave: 'piracicaba',
+    data,
+    instante: new Date(t).toISOString(),
+    valores,
+  };
+}
+
+/**
+ * Valores de um diagrama do painel no instante `t` (já limitado a agora), nas
+ * chaves do painel: SSD do dia de `t` (os pares dados, ou todos os do
+ * diagrama), postos do SIBH com a última leitura de até 3 h antes de `t`, as
+ * cotas e a situação por elas, chuva de 24 h e 72 h até `t`. `nome` separa o
+ * cache das leituras de cada diagrama. Também do sumário do Tietê–Pinheiros,
+ * com `soComCota` como no diagrama do Alto Tietê do painel: posto sem nenhuma
+ * cota cadastrada fica sem situação (o do Piracicaba segue como no painel).
+ */
+export async function valoresDoDiagramaEm(
+  d: Diagrama,
+  t: number,
+  nome: string,
+  {
+    pares = paresDoDiagrama(d).map((p) => p.split(':').map(Number) as [number, number]),
+    soComCota = false,
+  }: { pares?: [number, number][]; soComCota?: boolean } = {},
+): Promise<{ valores: ValoresDiagrama['valores']; ssdVazio: boolean; semPostos: boolean; semChuva: boolean }> {
+  const data = diaSp(t);
   const postos = [...new Set(d.nos.filter(ehPostoSibh).map((n) => n.sibh.id))].sort((a, b) => a - b);
   const pluvios = pluviometrosDe(d);
   // instante em passos de 10 min: pedidos iguais no mesmo intervalo usam o mesmo cache
-  const chaveP = `diagrama-piracicaba:${Math.floor(t / 600_000)}:${postos.join(',')}`;
+  const chaveP = `${nome}:${Math.floor(t / 600_000)}:${postos.join(',')}`;
   const [ssd, med, cotas, c24, c72] = await Promise.all([
     valoresDiagrama(pares, data),
     medicoes(SERVICO, { [chaveP]: { ids: postos, ini: t - JANELA_POSTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 } })
@@ -280,7 +316,10 @@ async function diagrama(instante: number): Promise<ValoresDiagrama> {
     if (!c) continue;
     for (const [k, v] of Object.entries(c)) if (v !== null) valores[`sibh-cota-${k}:${id}`] = { valor: v, data };
     const n = valores[`sibh-nivel:${id}`];
-    if (n) valores[`sibh-situacao:${id}`] = { valor: SITUACOES_POSTO.indexOf(classificarCotas(n.valor, c).situacao), data: n.data, hora: n.hora };
+    // soComCota: posto sem nenhuma cota cadastrada (só vazões de referência) fica sem situação, nunca "normal"
+    if (n && (!soComCota || Object.values(c).some((v) => v !== null))) {
+      valores[`sibh-situacao:${id}`] = { valor: SITUACOES_POSTO.indexOf(classificarCotas(n.valor, c).situacao), data: n.data, hora: n.hora };
+    }
   }
   for (const id of pluvios) {
     for (const [h, l] of [
@@ -291,17 +330,7 @@ async function diagrama(instante: number): Promise<ValoresDiagrama> {
       valores[`chuva${h}:sibh:${id}`] = mm === undefined ? null : { valor: arred(Math.max(0, mm), 1), data, hora: horaSp(t) };
     }
   }
-  const vazio = Object.values(ssd).every((x) => !x);
-  const falhas = [vazio && `${FONTE_SSD} sem dados`, med === null && `${FONTE_SIBH} indisponível (postos sem valor)`, c24 === null && `${FONTE_SIBH} (chuva) indisponível`].filter(
-    Boolean,
-  );
-  return {
-    ...coleta(`${FONTE_SSD} · ${FONTE_SIBH}`, !vazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
-    chave: 'piracicaba',
-    data,
-    instante: new Date(t).toISOString(),
-    valores,
-  };
+  return { valores, ssdVazio: Object.values(ssd).every((x) => !x), semPostos: med === null, semChuva: c24 === null };
 }
 
 /** O diagrama num instante escolhido pelo operador ("Ver situação em"), com prazo. */
