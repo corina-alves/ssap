@@ -2,7 +2,7 @@ import 'server-only';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, type Diagrama } from '@/conteudo/diagramas-unifilares';
 import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
-import { pontosCantareira, valoresDiagramaCantareira } from '../hidrologia/cantareira-sabesp';
+import { pontosCantareira, valoresDiagramaCantareira } from '../hidrologia/represas-sabesp';
 import { horaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
 import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
 import { somarDias } from '../integracoes/comum';
