@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { pontosDosDias, temNaSabesp, valorSabesp } from '../src/lib/hidrologia/cantareira-sabesp';
+import { VAR } from '../src/lib/hidrologia/painel-interativo';
+import { normalizarElementos } from '../src/lib/integracoes/sabesp';
+
+// Trecho da resposta de sistemas/64/elementos/dados/resumo-diario/2026-12-18 (o SSD trouxe os mesmos números depois das 09h).
+const RESPOSTA = {
+  data: [
+    { idElemento: 1, idParametro: 2, date: '2026-12-18T00:00:00', value: 839.21, isValid: false },
+    { idElemento: 1, idParametro: 684, date: '2026-12-18T00:00:00', value: 72.34575, isValid: false },
+    { idElemento: 1, idParametro: 689, date: '2026-12-18T00:00:00', value: 0.25, isValid: false },
+    { idElemento: 1, idParametro: 691, date: '2026-12-18T00:00:00', value: 36.50169, isValid: false },
+    { idElemento: 4, idParametro: 2, date: '2026-12-18T00:00:00', value: 784.89, isValid: false },
+    { idElemento: 4, idParametro: 684, date: '2026-12-18T00:00:00', value: 59.92286, isValid: false },
+    { idElemento: 4, idParametro: 689, date: '2026-12-18T00:00:00', value: 2.55, isValid: false },
+    { idElemento: 4, idParametro: 690, date: '2026-12-18T00:00:00', value: 16.46428, isValid: false },
+    { idElemento: 4, idParametro: 691, date: '2026-12-18T00:00:00', value: 22.28328, isValid: false },
+    { idElemento: 5, idParametro: 689, date: '2026-12-18T00:00:00', value: 0.1, isValid: false },
+    { idElemento: 7, idParametro: 3, date: '2026-12-18T00:00:00', value: 3.274, isValid: true },
+    { idElemento: 9, idParametro: 3, date: '2026-12-18T00:00:00', value: 0, isValid: true },
+    { idElemento: 36, idParametro: 3, date: '2026-12-18T00:00:00', value: 31.2, isValid: true },
+    // fora da lista pedida: não entra
+    { idElemento: 64, idParametro: 684, date: '2026-12-18T00:00:00', value: 72.37712, isValid: false },
+    { idElemento: 313, idParametro: 2, date: '2026-12-18T00:00:00', value: 839.143, isValid: true },
+    { idElemento: 4, idParametro: 1, date: '2026-12-18T00:00:00', value: null, isValid: false },
+  ],
+  succeeded: true,
+  errors: [],
+  message: '',
+};
+const ELEMENTOS = [1, 3, 4, 5, 6, 7, 8, 9, 36];
+
+test('Sabesp: só os elementos pedidos e sem nulos; dia vazio = não publicado', () => {
+  const v = normalizarElementos(RESPOSTA, ELEMENTOS)!;
+  assert.equal(v['1:2'], 839.21);
+  assert.equal(v['64:684'], undefined);
+  assert.equal(v['313:2'], undefined);
+  assert.equal('4:1' in v, false);
+  assert.equal(normalizarElementos({ data: [], succeeded: true }, ELEMENTOS), null);
+  assert.equal(normalizarElementos({ data: null }, ELEMENTOS), null);
+  assert.throws(() => normalizarElementos({ data: [{ idElemento: 'x' }] }, ELEMENTOS));
+});
+
+test('Sabesp: locais e variáveis do SSD nos parâmetros da Sabesp (números do SSD de 18/12)', () => {
+  const v = normalizarElementos(RESPOSTA, ELEMENTOS)!;
+  // Jaguari/Jacareí (space 20)
+  assert.equal(valorSabesp(v, 20, VAR.nivel), 839.21);
+  assert.equal(valorSabesp(v, 20, VAR.volumePct), 72.34575);
+  assert.equal(valorSabesp(v, 20, VAR.afluente), 36.50169);
+  assert.equal(valorSabesp(v, 20, VAR.descarregada), 0.25);
+  // Atibainha (12): natural e afluente são diferentes (recebe o Túnel 6)
+  assert.equal(valorSabesp(v, 12, VAR.natural), 16.46428);
+  assert.equal(valorSabesp(v, 12, VAR.afluente), 22.28328);
+  // túneis e a EEAB Santa Inês: vazão
+  assert.equal(valorSabesp(v, 45, VAR.vazao), 3.274);
+  assert.equal(valorSabesp(v, 40, VAR.vazao), 31.2);
+  // sem o dado: null (nunca zero)
+  assert.equal(valorSabesp(v, 15, VAR.nivel), null);
+  assert.equal(valorSabesp(v, 12, VAR.chuva), null);
+  // local que a Sabesp não tem
+  assert.equal(valorSabesp(v, 1, VAR.volumePct), null);
+});
+
+test('Sabesp: defluência como no SSD (descarregada + estrutura de entrega)', () => {
+  const v = normalizarElementos(RESPOSTA, ELEMENTOS)!;
+  // SSD 18/12: Atibainha 5,824 (2,55 + Túnel 5); Jaguari/Jacareí 0,25 (+ Túnel 7 = 0); Paiva Castro 31,3 (0,1 + Santa Inês)
+  assert.equal(valorSabesp(v, 12, VAR.defluente), 5.824);
+  assert.equal(valorSabesp(v, 20, VAR.defluente), 0.25);
+  assert.equal(valorSabesp(v, 22, VAR.defluente), 31.3);
+  // Cachoeira sem a descarregada (e sem o Túnel 6): sem defluência
+  assert.equal(valorSabesp(v, 15, VAR.defluente), null);
+  assert.equal(temNaSabesp(12, VAR.defluente), true);
+  assert.equal(temNaSabesp(11, VAR.defluente), false); // Águas Claras: sem estrutura de entrega
+  assert.equal(temNaSabesp(34, VAR.volumePct), false); // UHE Jaguari (Paraíba do Sul)
+});
+
+test('Sabesp: pontos dos dias publicados, do mais antigo ao mais novo, sem o dia sem dado', () => {
+  const ds = [
+    { data: '2026-12-16', valores: { '4:684': 56.342 } },
+    { data: '2026-12-17', valores: { '4:684': 58.445 } },
+    { data: '2026-12-18', valores: { '1:684': 72.3 } },
+  ];
+  assert.deepEqual(pontosDosDias(ds, 12, VAR.volumePct), [
+    { data: '2026-12-16', valor: 56.342 },
+    { data: '2026-12-17', valor: 58.445 },
+  ]);
+});

@@ -2,6 +2,7 @@ import 'server-only';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, type Diagrama } from '@/conteudo/diagramas-unifilares';
 import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
+import { pontosCantareira, valoresDiagramaCantareira } from '../hidrologia/cantareira-sabesp';
 import { horaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
 import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
 import { somarDias } from '../integracoes/comum';
@@ -46,7 +47,7 @@ const HORA = 3_600_000;
 const PRAZO_MS = 45_000;
 
 export const FONTE_SIBH = 'SIBH — SP Águas';
-/** Como a fonte dos dados do SSD aparece no sumário (pedido da Sala em 14/12/2026). */
+/** Como a fonte das represas aparece no sumário (pedido da Sala em 14/12/2026); desde 18/12/2026, a API da Sabesp. */
 export const FONTE_SSD = 'Sistema Produtor/Sabesp';
 
 /** Referência recente (o dado ainda pode chegar): cache curto; referência passada: o período já fechou. */
@@ -147,20 +148,24 @@ async function hidromet(ref: number): Promise<Hidromet> {
   };
 }
 
-// ---------------------------------------------------------------- reservatórios (SSD)
+// ---------------------------------------------------------------- reservatórios (Sabesp no Cantareira, SSD no Alto Tietê)
 
 /** Represa de uma tabela do SSD (nome mostrado e local no SSD). */
 export type RepresaSsd = { nome: string; space: number };
 
+/** Pontos diários de um local e variável (pontosDiarios do SSD ou pontosCantareira da Sabesp). */
+type SerieDiaria = (space: number, v: number, de: string, ate: string) => Promise<{ data: string; valor: number }[]>;
+
 /**
  * Cota, volume, afluência, defluência e variação de volume de cada represa no
- * último dia até a referência (médias diárias do SSD). Também do sumário do
- * Tietê–Pinheiros, com as represas do Alto Tietê.
+ * último dia até a referência (médias diárias). No Cantareira, pela Sabesp
+ * (pontosCantareira: o dia sai às 07h, o SSD só depois das 09h); no sumário do
+ * Tietê–Pinheiros, com as represas do Alto Tietê, pelo SSD.
  */
-export async function reservatorios(ref: number, lista: readonly RepresaSsd[] = RESERVATORIOS): Promise<Reservatorios> {
+export async function reservatorios(ref: number, lista: readonly RepresaSsd[] = RESERVATORIOS, pontos: SerieDiaria = pontosDiarios): Promise<Reservatorios> {
   const data = diaSp(ref);
   const de = somarDias(data, -7);
-  const serie = (space: number, v: number) => pontosDiarios(space, v, de, data).catch(() => []);
+  const serie = (space: number, v: number) => pontos(space, v, de, data).catch(() => []);
   const linhas: LinhaReservatorio[] = await Promise.all(
     lista.map(async (r) => {
       const [cota, volume, aflu, deflu] = await Promise.all([
@@ -218,15 +223,15 @@ async function postos(ref: number, lista: PostoJusante[]): Promise<Postos> {
   };
 }
 
-// ---------------------------------------------------------------- execução das descargas (SSD)
+// ---------------------------------------------------------------- execução das descargas (Sabesp no Cantareira, SSD no Alto Tietê)
 
-/** Vazão descarregada de cada represa: média diária do SSD do último dia até a referência e a variação para o dia anterior. */
-export async function descargas(ref: number, lista: readonly RepresaSsd[] = RESERVATORIOS): Promise<Descargas> {
+/** Vazão descarregada de cada represa: média diária do último dia até a referência e a variação para o dia anterior (fonte como em reservatorios). */
+export async function descargas(ref: number, lista: readonly RepresaSsd[] = RESERVATORIOS, pontos: SerieDiaria = pontosDiarios): Promise<Descargas> {
   const data = diaSp(ref);
   const de = somarDias(data, -7);
   const linhas: LinhaDescarga[] = await Promise.all(
     lista.map(async (r) => {
-      const serie = await pontosDiarios(r.space, VAR.descarregada, de, data).catch(() => []);
+      const serie = await pontos(r.space, VAR.descarregada, de, data).catch(() => []);
       return {
         nome: r.nome,
         space: r.space,
@@ -251,7 +256,8 @@ const JANELA_POSTO_MS = 3 * HORA;
  * Os valores do diagrama da Bacia do Piracicaba do Painel de Segurança Hídrica
  * (conteudo/diagrama-piracicaba.ts) num instante (a referência do sumário ou o
  * "Ver situação em" do diagrama), nas mesmas chaves do painel:
- *   SSD          médias do dia do instante (represas e túneis do Cantareira; mesmo cache do painel);
+ *   Sabesp       médias do dia do instante (represas e túneis do Cantareira; o dia
+ *                sai às 07h, o SSD do painel só depois das 09h; pedido da Sala em 18/12/2026);
  *   postos       nível e vazão da última leitura até o instante (de até 3 h antes),
  *                as cotas de referência e a situação por elas (as do Chuva Agora);
  *   pluviômetros chuva acumulada em 24 h e 72 h até o instante (a consulta do
@@ -262,7 +268,7 @@ const JANELA_POSTO_MS = 3 * HORA;
 async function diagrama(instante: number): Promise<ValoresDiagrama> {
   const t = Math.min(instante, Date.now());
   const data = diaSp(t);
-  const { valores, ssdVazio, semPostos, semChuva } = await valoresDoDiagramaEm(DIAGRAMA_PIRACICABA, t, 'diagrama-piracicaba');
+  const { valores, ssdVazio, semPostos, semChuva } = await valoresDoDiagramaEm(DIAGRAMA_PIRACICABA, t, 'diagrama-piracicaba', { represas: valoresDiagramaCantareira });
   const falhas = [ssdVazio && `${FONTE_SSD} sem dados`, semPostos && `${FONTE_SIBH} indisponível (postos sem valor)`, semChuva && `${FONTE_SIBH} (chuva) indisponível`].filter(Boolean);
   return {
     ...coleta(`${FONTE_SSD} · ${FONTE_SIBH}`, !ssdVazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
@@ -281,6 +287,7 @@ async function diagrama(instante: number): Promise<ValoresDiagrama> {
  * cache das leituras de cada diagrama. Também do sumário do Tietê–Pinheiros,
  * com `soComCota` como no diagrama do Alto Tietê do painel: posto sem nenhuma
  * cota cadastrada fica sem situação (o do Piracicaba segue como no painel).
+ * `represas`: de onde vêm os valores do SSD (os do painel, ou os da Sabesp no Cantareira).
  */
 export async function valoresDoDiagramaEm(
   d: Diagrama,
@@ -289,7 +296,8 @@ export async function valoresDoDiagramaEm(
   {
     pares = paresDoDiagrama(d).map((p) => p.split(':').map(Number) as [number, number]),
     soComCota = false,
-  }: { pares?: [number, number][]; soComCota?: boolean } = {},
+    represas = valoresDiagrama,
+  }: { pares?: [number, number][]; soComCota?: boolean; represas?: typeof valoresDiagrama } = {},
 ): Promise<{ valores: ValoresDiagrama['valores']; ssdVazio: boolean; semPostos: boolean; semChuva: boolean }> {
   const data = diaSp(t);
   const postos = [...new Set(d.nos.filter(ehPostoSibh).map((n) => n.sibh.id))].sort((a, b) => a - b);
@@ -297,7 +305,7 @@ export async function valoresDoDiagramaEm(
   // instante em passos de 10 min: pedidos iguais no mesmo intervalo usam o mesmo cache
   const chaveP = `${nome}:${Math.floor(t / 600_000)}:${postos.join(',')}`;
   const [ssd, med, cotas, c24, c72] = await Promise.all([
-    valoresDiagrama(pares, data),
+    represas(pares, data),
     medicoes(SERVICO, { [chaveP]: { ids: postos, ini: t - JANELA_POSTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 } })
       .then((r) => r[chaveP] ?? null)
       .catch(() => null),
@@ -351,11 +359,11 @@ export function coletarSecao(secao: Secao, ref: number, ctx: ContextoColeta): Pr
         areas: [],
       });
     case 'reservatorios':
-      return comPrazo(reservatorios(ref), FONTE_SSD, { linhas: [] });
+      return comPrazo(reservatorios(ref, RESERVATORIOS, pontosCantareira), FONTE_SSD, { linhas: [] });
     case 'postos':
       return comPrazo(postos(ref, ctx.postos), FONTE_SIBH, { linhas: [] });
     case 'descargas':
-      return comPrazo(descargas(ref), FONTE_SSD, { linhas: [] });
+      return comPrazo(descargas(ref, RESERVATORIOS, pontosCantareira), FONTE_SSD, { linhas: [] });
     case 'diagrama':
       return coletarDiagrama(ref);
     case 'pae':
