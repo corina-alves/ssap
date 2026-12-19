@@ -2,8 +2,8 @@ import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO } from '@/conteudo/diagramas-unifilares';
 import { cotasAlerta } from '../integracoes/sibh-medicoes';
 import { leiturasPostos } from './cantareira-operacao';
-import { valoresDiagrama } from './painel-interativo';
 import { chuvaPluviometros, type Valores } from './paraiba-do-sul';
+import { valoresDiagramaComSabesp } from './represas-sabesp';
 import { classificar } from './situacao-rios';
 
 /**
@@ -38,8 +38,8 @@ export const filtrarPiracicaba = (pares: string[], sibh: number[], pluvio: numbe
 
 export const postoDoPiracicaba = (id: number) => IDS_POSTOS.has(id);
 
-/** Valores do SSD das represas e túneis do Cantareira no diagrama. */
-export const valoresSsdPiracicaba = (pares: [number, number][], data: string) => (pares.length ? valoresDiagrama(pares, data) : Promise.resolve({}));
+/** Valores das represas e túneis do Cantareira no diagrama (API da Sabesp; o SSD de reserva). */
+export const valoresSsdPiracicaba = (pares: [number, number][], data: string) => valoresDiagramaComSabesp(pares, data);
 
 /**
  * Postos (nível, vazão, cotas e situação) e pluviômetros do SIBH. A situação vem

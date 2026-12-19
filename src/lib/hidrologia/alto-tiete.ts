@@ -6,8 +6,8 @@ import { hojeSp, somarDias } from '../integracoes/comum';
 import { emaeSaisp, instanteDaPosicao, numeroPlanilha, slotsHorarios } from '../integracoes/emae-saisp';
 import { cotasAlerta, ultimoEventoBarragens, type EventoBarragem } from '../integracoes/sibh-medicoes';
 import { diaSp, horaSp, leiturasPostos } from './cantareira-operacao';
-import { valoresDiagrama } from './painel-interativo';
 import { chuvaPluviometros, type Valores } from './paraiba-do-sul';
+import { valoresDiagramaComSabesp } from './represas-sabesp';
 import { classificar } from './situacao-rios';
 
 /**
@@ -63,8 +63,8 @@ export const postoDoAltoTiete = (id: number) => IDS_POSTOS.has(id);
 /** Barragens com comportas no diagrama (id no SIBH). */
 const BARRAGENS = DIAGRAMA_ALTO_TIETE.nos.flatMap((n) => (n.tipo !== 'reservatorio' && n.comportas ? [n.comportas.barragem] : []));
 
-/** Valores do SSD das represas, túneis, elevatórias e captações da Sabesp no diagrama. */
-export const valoresSsdAltoTiete = (pares: [number, number][], data: string) => (pares.length ? valoresDiagrama(pares, data) : Promise.resolve({}));
+/** Valores das represas, túneis, elevatórias e captações da Sabesp no diagrama (API da Sabesp; o SSD de reserva). */
+export const valoresSsdAltoTiete = (pares: [number, number][], data: string) => valoresDiagramaComSabesp(pares, data);
 
 /**
  * Planilha horária da EMAE (dia operacional `aba`, dd/mm/aaaa) → valores do

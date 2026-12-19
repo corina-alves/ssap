@@ -1,6 +1,6 @@
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
-import { elementosDoDia, ID_CANTAREIRA, mediaMesElemento, type ValoresElementos } from '../integracoes/sabesp';
+import { elementosDoDia, ID_CANTAREIRA, mediaMesElemento, serieElemento, type ValoresElementos } from '../integracoes/sabesp';
 import type { Ponto } from '../integracoes/ssd';
 import { pontosDiarios, valoresDiagrama, VAR } from './painel-interativo';
 
@@ -44,6 +44,8 @@ type Config = {
   entrega: Readonly<Record<number, readonly Valor[]>>;
   /** Elementos que vêm junto, para quem lê o dia inteiro (estações de transferência, ETAs...). */
   extras?: readonly number[];
+  /** Variáveis de um local que a Sabesp publica com outra conta (fica no SSD): conferido com o cache do SSD em 19/12/2026. */
+  excluir?: Readonly<Record<number, readonly number[]>>;
 };
 
 /** Valores de um dia da Sabesp (AAAA-MM-DD do período que termina às 07h dele). */
@@ -62,7 +64,7 @@ export function fonteSabesp(cfg: Config) {
 
   /** A Sabesp tem o local e a variável? */
   function tem(space: number, v: number): boolean {
-    if (cfg.elemento[space] === undefined) return false;
+    if (cfg.elemento[space] === undefined || cfg.excluir?.[space]?.includes(v)) return false;
     return v === VAR.defluente ? cfg.entrega[space] !== undefined : PARAMETRO[v] !== undefined;
   }
 
@@ -118,35 +120,75 @@ export function fonteSabesp(cfg: Config) {
   async function pontos(space: number, v: number, de: string, ate: string): Promise<Ponto[]> {
     if (!tem(space, v)) return pontosDiarios(space, v, de, ate);
     const ds = await dias(ate);
-    return ds === null ? pontosDiarios(space, v, de, ate) : pontosDosDias(ds, space, v);
+    const daSabesp = ds === null ? [] : pontosDosDias(ds, space, v);
+    // Sabesp fora, ou sem o valor nos dias publicados: o SSD (os mesmos números, publicados depois das 09h)
+    return daSabesp.length ? daSabesp : pontosDiarios(space, v, de, ate).catch(() => []);
   }
 
   /**
    * Os valores do SSD de um diagrama (os de valoresDiagrama) pela Sabesp, no dia
    * `data`: o último dia publicado até ele e, na vazão descarregada, a média do
-   * mês (série mensal da Sabesp). Par que a Sabesp não tem, ou a Sabesp fora: o SSD.
+   * mês (série mensal da Sabesp). Par que a Sabesp não tem, a Sabesp fora ou um
+   * valor que ela não publicou: o do SSD, par a par.
    */
   async function valoresDoDiagrama(pares: [number, number][], data: string): Promise<Record<string, { valor: number; data: string } | null>> {
     const naSabesp = pares.filter(([s, v]) => tem(s, v));
     const ds = naSabesp.length ? await dias(data) : null;
     if (ds === null) return valoresDiagrama(pares, data);
-    const resto = pares.filter(([s, v]) => !tem(s, v));
-    const saida = resto.length ? await valoresDiagrama(resto, data) : {};
+    const saida: Record<string, { valor: number; data: string } | null> = {};
+    const peloSsd = pares.filter(([s, v]) => !tem(s, v));
     for (const [space, v] of naSabesp) {
       const ult = pontosDosDias(ds, space, v).at(-1);
-      saida[`${space}:${v}`] = ult ? { valor: ult.valor, data: ult.data } : null;
+      if (ult) saida[`${space}:${v}`] = { valor: ult.valor, data: ult.data };
+      else peloSsd.push([space, v]);
     }
+    const semMes: [number, number][] = [];
     await Promise.all(
       naSabesp
-        .filter(([, v]) => v === VAR.descarregada)
+        .filter(([s, v]) => v === VAR.descarregada && saida[`${s}:${v}`])
         .map(async ([space, v]) => {
-          saida[`${space}:${v}:mes`] = await mediaMesElemento(cfg.elemento[space]!, PARAMETRO[v]!, data).catch(() => null);
+          const mes = await mediaMesElemento(cfg.elemento[space]!, PARAMETRO[v]!, data).catch(() => null);
+          if (mes) saida[`${space}:${v}:mes`] = mes;
+          else semMes.push([space, v]);
         }),
     );
+    // o que faltou na Sabesp vem do SSD (a média do mês da descarregada vem junto com o valor do dia)
+    const doSsd = peloSsd.length || semMes.length ? await valoresDiagrama([...peloSsd, ...semMes], data) : {};
+    for (const [space, v] of peloSsd) {
+      saida[`${space}:${v}`] = doSsd[`${space}:${v}`] ?? null;
+      if (v === VAR.descarregada) saida[`${space}:${v}:mes`] = doSsd[`${space}:${v}:mes`] ?? null;
+    }
+    for (const [space, v] of semMes) saida[`${space}:${v}:mes`] = doSsd[`${space}:${v}:mes`] ?? null;
     return saida;
   }
 
-  return { tem, valor, pontosDosDias, dias, pontos, valoresDoDiagrama };
+  /**
+   * Série de um local e variável do SSD pela Sabesp no período (frequência do SSD:
+   * FREQ_DIARIA = 1, FREQ_MENSAL = 2), nas datas do SSD. A defluência soma a descarga
+   * e o que a represa entrega, dia a dia (só os dias com todas as parcelas). null: a
+   * Sabesp não tem o local/variável ou não respondeu.
+   */
+  async function serie(space: number, v: number, frequencia: number, de: string, ate: string): Promise<Ponto[] | null> {
+    if (!tem(space, v)) return null;
+    const tipo = frequencia === 2 ? 'mensal' : 'diario';
+    const el = cfg.elemento[space]!;
+    if (v !== VAR.defluente) return serieElemento(el, PARAMETRO[v]!, tipo, de, ate);
+    const partes = await Promise.all([[el, PARAMETRO[VAR.descarregada]!] as const, ...cfg.entrega[space]!].map(([e, p]) => serieElemento(e, p, tipo, de, ate)));
+    if (partes.some((p) => p === null)) return null;
+    const [base, ...resto] = partes as Ponto[][];
+    const mapas = resto.map((p) => new Map(p.map((x) => [x.data, x.valor])));
+    return base!.flatMap((p) => {
+      let total = p.valor;
+      for (const m of mapas) {
+        const x = m.get(p.data);
+        if (x === undefined) return [];
+        total += x;
+      }
+      return [{ data: p.data, valor: arred(total, 3) }];
+    });
+  }
+
+  return { tem, valor, pontosDosDias, dias, pontos, valoresDoDiagrama, serie };
 }
 
 /** Sistema Cantareira (id 64). */
@@ -162,6 +204,14 @@ export const CANTAREIRA_SABESP = fonteSabesp({
     46: 8, // Túnel 6 (Cachoeira → Atibainha)
     47: 9, // Túnel 7 (Jacareí → Cachoeira)
     40: 36, // EEAB Santa Inês (Paiva Castro → Águas Claras)
+    3: ID_CANTAREIRA, // o sistema
+    34: 35, // UHE Jaguari / Represa Jaguari (Paraíba do Sul)
+    44: 48, // UHE Jaguari → Atibainha: EEAB Jaguari (transposição)
+    52: 22, // ETA Guaraú: vazão captada
+    58: 395, // Rio Jaguari em Buenópolis
+    59: 400, // Rio Atibaia, captação Valinhos
+    60: 398, // Rio Atibaia em Atibaia
+    61: 56, // Posto F-25bT
   },
   entrega: {
     20: [[9, 3]], // Túnel 7
@@ -188,6 +238,18 @@ export const ALTO_TIETE_SABESP = fonteSabesp({
     14: 12, // Biritiba
     21: 13, // Jundiaí
     32: ELEMENTO_AT.taiacupeba,
+    // túneis, elevatórias, captação e postos do diagrama da Bacia do Alto Tietê (vazão; a captação, vazão captada)
+    200: 39, // EEAB Biritiba
+    42: 85, // Q Biritiba - Dique Biritiba
+    43: 42, // Túnel 3 (Jundiaí → Taiaçupeba)
+    201: 40, // EEAB Guaió
+    56: ELEMENTO_AT.etaTaiacupeba, // captação da ETA Taiaçupeba
+    68: 82, // Q AT7 (posto AT-7, Rio Tietê)
+    69: 57, // Posto AT-9 (Cia. Suzano)
+    73: 58, // Posto AT-18 (Santa Catarina)
+    1: 65, // o sistema
+    300: 32, // Dique Biritiba (nível)
+    301: 59, // Posto AT-27
   },
   entrega: {
     26: [],
@@ -200,6 +262,127 @@ export const ALTO_TIETE_SABESP = fonteSabesp({
   extras: [ELEMENTO_AT.transferenciaJundiaiTaiacupeba],
 });
 
+/** Sistema Guarapiranga (id 66): a represa, as elevatórias que a reforçam e a captação da ETA Alto da Boa Vista. */
+export const GUARAPIRANGA_SABESP = fonteSabesp({
+  sistema: 66,
+  elemento: {
+    19: 15, // Guarapiranga
+    62: 37, // EEAB Capivari
+    63: 38, // EEAB Taquacetuba
+    48: 23, // ETA ABV: vazão captada
+    5: 66, // o sistema
+    13: 17, // Billings (volume e cota publicados pela Sabesp)
+    17: 16, // Capivari
+  },
+  entrega: {},
+});
+
+/** Sistema Rio Grande (id 68): a represa e as elevatórias Rio Grande (→ Taiaçupeba) e Rio Pequeno (Billings → Rio Grande). */
+export const RIO_GRANDE_SABESP = fonteSabesp({
+  sistema: 68,
+  elemento: {
+    31: 20, // Rio Grande
+    38: 41, // EEAB Rio Grande
+    39: 43, // EEAB Rio Pequeno
+    8: 68, // o sistema
+    28: 30, // Ribeirão da Estiva
+    53: 29, // ETA Rib. da Estiva: vazão captada
+    54: 25, // ETA Rio Grande: vazão captada
+  },
+  entrega: {},
+});
+
+/** Sistema Cotia (id 67). */
+export const COTIA_SABESP = fonteSabesp({
+  sistema: 67,
+  elemento: {
+    4: 67, // o sistema
+    25: 18, // Pedro Beicht
+    27: 19, // Cachoeira da Graça
+    30: 31, // Isolina
+    49: 27, // ETA Alto Cotia: vazão captada
+    50: 28, // ETA Baixo Cotia: vazão captada
+  },
+  entrega: {},
+});
+
+/** Sistema Rio Claro (id 69). */
+export const RIO_CLARO_SABESP = fonteSabesp({
+  sistema: 69,
+  elemento: {
+    7: 69, // o sistema
+    29: 21, // Ribeirão do Campo
+    51: 26, // ETA Casa Grande: vazão captada
+    35: 46, // Km 76 (captação)
+    36: 47, // Poço Preto (captação)
+    37: 45, // Guaratuba (EEAB)
+    308: 76, // Km 76 (posto: Q Jus km76)
+  },
+  entrega: {},
+});
+
+/** Sistema São Lourenço (id 72). */
+export const SAO_LOURENCO_SABESP = fonteSabesp({
+  sistema: 72,
+  elemento: {
+    9: 72, // o sistema
+    16: 33, // Cachoeira do França
+    55: 34, // ETA Vargem Grande (São Lourenço): vazão captada
+  },
+  entrega: {},
+});
+
+/** Sistema Integrado Metropolitano (id 75; "Sabesp RMSP" no SSD). A vazão captada do SSD é outra conta: fica no SSD. */
+export const SIM_SABESP = fonteSabesp({
+  sistema: 75,
+  elemento: { 10: 75 },
+  entrega: {},
+  excluir: { 10: [VAR.captada] },
+});
+
+/** Todos os sistemas da Sabesp com locais do SSD (um local está em um só). */
+export const FONTES_SABESP: readonly FonteSabesp[] = [
+  CANTAREIRA_SABESP,
+  ALTO_TIETE_SABESP,
+  GUARAPIRANGA_SABESP,
+  RIO_GRANDE_SABESP,
+  COTIA_SABESP,
+  RIO_CLARO_SABESP,
+  SAO_LOURENCO_SABESP,
+  SIM_SABESP,
+];
+
+/** A Sabesp tem este local e variável do SSD (em algum sistema)? */
+export const temNaSabesp = (space: number, v: number) => FONTES_SABESP.some((f) => f.tem(space, v));
+
+/**
+ * Série de um local e variável do SSD pela Sabesp (a reserva do SSD em integracoes/ssd.ts):
+ * null se nenhum sistema da Sabesp tem o local e a variável, ou se ela não respondeu.
+ */
+export async function serieSabesp(space: number, v: number, frequencia: number, de: string, ate: string): Promise<Ponto[] | null> {
+  const f = FONTES_SABESP.find((x) => x.tem(space, v));
+  return f ? f.serie(space, v, frequencia, de, ate) : null;
+}
+
 // nomes usados pelo sumário do Cantareira
 export const pontosCantareira = CANTAREIRA_SABESP.pontos;
-export const valoresDiagramaCantareira = CANTAREIRA_SABESP.valoresDoDiagrama;
+
+/**
+ * Valores do SSD dos diagramas unifilares (os de valoresDiagrama) com a API da
+ * Sabesp na frente: cada par vai ao sistema da Sabesp que tem o local (FONTES_SABESP)
+ * e, o que ela não tiver, não publicar ou com ela fora, ao SSD
+ * (par a par, ver valoresDoDiagrama); par de local que a Sabesp não tem
+ * (Paraíba do Sul, transposição...), direto ao SSD. Pedido da Sala em 19/12/2026,
+ * com o SSD fora do ar.
+ */
+export async function valoresDiagramaComSabesp(pares: [number, number][], data: string): Promise<Record<string, { valor: number; data: string } | null>> {
+  if (!pares.length) return {};
+  const fontes = FONTES_SABESP;
+  const grupos = fontes.map((f) => pares.filter(([s, v]) => f.tem(s, v)));
+  const resto = pares.filter(([s, v]) => !fontes.some((f) => f.tem(s, v)));
+  const partes = await Promise.all([
+    ...fontes.map((f, i) => (grupos[i]!.length ? f.valoresDoDiagrama(grupos[i]!, data) : Promise.resolve({}))),
+    resto.length ? valoresDiagrama(resto, data) : Promise.resolve({}),
+  ]);
+  return Object.assign({}, ...partes);
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ALTO_TIETE_SABESP, CANTAREIRA_SABESP, type DiaSabesp } from '../src/lib/hidrologia/represas-sabesp';
+import { ALTO_TIETE_SABESP, CANTAREIRA_SABESP, FONTES_SABESP, temNaSabesp, type DiaSabesp } from '../src/lib/hidrologia/represas-sabesp';
 import { VAR } from '../src/lib/hidrologia/painel-interativo';
 import { normalizarElementos } from '../src/lib/integracoes/sabesp';
 
@@ -72,7 +72,9 @@ test('Sabesp: defluência como no SSD (descarregada + estrutura de entrega)', ()
   assert.equal(CANTAREIRA_SABESP.valor(v, 15, VAR.defluente), null);
   assert.equal(CANTAREIRA_SABESP.tem(12, VAR.defluente), true);
   assert.equal(CANTAREIRA_SABESP.tem(11, VAR.defluente), false); // Águas Claras: sem estrutura de entrega
-  assert.equal(CANTAREIRA_SABESP.tem(34, VAR.volumePct), false); // UHE Jaguari (Paraíba do Sul)
+  // UHE Jaguari (Paraíba do Sul): a Sabesp publica como "Represa Jaguari (PBS)" (conferido com o SSD em 19/12/2026)
+  assert.equal(CANTAREIRA_SABESP.tem(34, VAR.volumePct), true);
+  assert.equal(CANTAREIRA_SABESP.tem(41, VAR.vazao), false); // Atibainha → UHE Jaguari: só no SSD
 });
 
 test('Sabesp: pontos dos dias publicados, do mais antigo ao mais novo, sem o dia sem dado', () => {
@@ -115,4 +117,27 @@ test('Sabesp, Alto Tietê: locais do SSD e a defluência como no SSD', () => {
   // local de outro sistema: não é da Sabesp do Alto Tietê
   assert.equal(ALTO_TIETE_SABESP.tem(20, VAR.volumePct), false);
   assert.equal(ALTO_TIETE_SABESP.tem(32, VAR.defluente), true);
+});
+
+test('Sabesp como reserva do SSD: cada local num sistema só, e o que fica só no SSD', () => {
+  // um local do SSD nunca está em dois sistemas da Sabesp
+  const vistos = new Map<number, number>();
+  for (const [i, f] of FONTES_SABESP.entries()) {
+    for (const space of [1, 3, 4, 5, 7, 8, 9, 10, 13, 16, 19, 20, 25, 31, 34, 44, 52, 308]) {
+      if (!f.tem(space, VAR.volumePct) && !f.tem(space, VAR.vazao) && !f.tem(space, VAR.captada)) continue;
+      assert.equal(vistos.has(space), false, `space ${space} em dois sistemas`);
+      vistos.set(space, i);
+    }
+  }
+  // os sistemas e as represas de cada um
+  assert.equal(temNaSabesp(4, VAR.volumePct), true); // Cotia
+  assert.equal(temNaSabesp(25, VAR.nivel), true); // Pedro Beicht
+  assert.equal(temNaSabesp(16, VAR.natural), true); // Cachoeira do França (São Lourenço)
+  assert.equal(temNaSabesp(44, VAR.vazao), true); // transposição UHE Jaguari → Atibainha (EEAB Jaguari)
+  // SIM: a vazão captada do SSD é outra conta
+  assert.equal(temNaSabesp(10, VAR.volumePct), true);
+  assert.equal(temNaSabesp(10, VAR.captada), false);
+  // só no SSD
+  assert.equal(temNaSabesp(202, VAR.vazao), false); // Dique → Jundiaí
+  assert.equal(temNaSabesp(6, VAR.volumePct), false); // Paraíba do Sul (sistema do SSD)
 });

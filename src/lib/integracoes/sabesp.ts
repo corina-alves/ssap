@@ -184,6 +184,29 @@ export async function mediaMesElemento(elemento: number, parametro: number, ymd:
   return r?.valor ?? null;
 }
 
+const esquemaPontos = z.object({ data: z.array(z.looseObject({ date: z.string().optional(), value: z.unknown() })).nullable().optional() });
+
+/**
+ * Série de um parâmetro de um elemento no período (AAAA-MM-DD, inclusive):
+ *   GET {API}elementos/{elemento}/dados/{parametro}/{diario|mensal}/{de}/{ate}
+ * diária: o valor de cada dia (o dia D da Sabesp, como em elementosDoDia); mensal: a média
+ * de cada mês, com a data do dia 1º. A Sabesp guarda a partir de 2000. [] se não há dado.
+ */
+export async function serieElemento(elemento: number, parametro: number, tipo: 'diario' | 'mensal', de: string, ate: string): Promise<{ data: string; valor: number }[] | null> {
+  const r = await lembrar('sabesp', `serie:${tipo}:${elemento}:${parametro}:${de}:${ate}`, ttlDia(ate), async () => {
+    const j = esquemaPontos.safeParse(await buscarJson(`${API}elementos/${elemento}/dados/${parametro}/${tipo}/${encodeURIComponent(de)}/${encodeURIComponent(ate)}`, { timeoutMs: 30_000 }));
+    if (!j.success) throw new Error('formato inesperado da SABESP');
+    const pontos: { data: string; valor: number }[] = [];
+    for (const p of j.data.data ?? []) {
+      const v = numero(p.value);
+      const d = (p.date ?? '').slice(0, 10);
+      if (v !== null && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= de && d <= ate) pontos.push({ data: d, valor: v });
+    }
+    return pontos.sort((a, b) => a.data.localeCompare(b.data));
+  });
+  return r?.valor ?? null;
+}
+
 /** Resumos de vários dias (séries: curva de contingência, evolução). Busca em lotes de 10. */
 export async function resumosPeriodo(datas: string[]): Promise<Map<string, SistemaSabesp[]>> {
   const saida = new Map<string, SistemaSabesp[]>();

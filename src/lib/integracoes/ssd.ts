@@ -31,8 +31,47 @@ const esquema = z.looseObject({
   dataCollection: z.array(z.looseObject({ dateTime: z.string().optional(), value: z.unknown() })).nullable().optional(),
 });
 
-/** Pontos (data, valor) da série no intervalo, sem nulos. */
+/** Como aparece a fonte quando os dados vêm da reserva do SSD (a API da Sabesp). */
+export const FONTE_RESERVA = 'SABESP — Mananciais (SSD indisponível)';
+/** A série da Sabesp só substitui o SSD inteiro se começa até isto depois do início pedido (a Sabesp guarda desde 2000). */
+const FOLGA_INICIO_DIAS = 40;
+
+/**
+ * Pontos (data, valor) da série no intervalo, sem nulos. Com o SSD fora (sem resposta,
+ * só o dado antigo do cache ou a série vazia), a reserva é a API da Sabesp, nos locais e
+ * variáveis que ela tem (hidrologia/represas-sabesp.ts; conferidos com o SSD em
+ * 19/12/2026): o dado antigo do SSD é completado com os dias mais novos da Sabesp; sem
+ * nenhum dado do SSD, vale a Sabesp se ela cobre o período (série histórica longa, como
+ * as das médias de longo termo, não sai cortada). Pedido da Sala em 19/12/2026.
+ */
 export async function serie(id: number, de: string, ate: string): Promise<Dado<Serie>> {
+  const s = await serieSsd(id, de, ate);
+  if (s.ok && !s.desatualizado && s.dados.pontos.length) return s;
+  const reserva = await reservaSabesp(id, de, ate, s.ok ? s.dados.pontos : []).catch(() => null);
+  return reserva ?? s;
+}
+
+async function reservaSabesp(id: number, de: string, ate: string, antigos: Ponto[]): Promise<Dado<Serie> | null> {
+  const c = await catalogo();
+  const item = c.ok ? c.dados.find((x) => x.id === id) : undefined;
+  if (!item || item.variavelId === null) return null;
+  const { serieSabesp } = await import('../hidrologia/represas-sabesp');
+  const ultimoAntigo = antigos.at(-1)?.data;
+  const inicio = ultimoAntigo && ultimoAntigo >= de ? ultimoAntigo : de;
+  const novos = await serieSabesp(item.spaceId, item.variavelId, item.frequencia, inicio, ate);
+  if (!novos?.length) return null;
+  let pontos: Ponto[];
+  if (antigos.length) {
+    pontos = [...antigos.filter((p) => p.data < novos[0]!.data), ...novos];
+  } else {
+    const limite = new Date(Date.parse(`${de}T00:00:00Z`) + FOLGA_INICIO_DIAS * 86_400_000).toISOString().slice(0, 10);
+    if (novos[0]!.data > limite) return null;
+    pontos = novos;
+  }
+  return { ok: true, dados: { id, nome: item.space || null, unidade: item.unidade || null, pontos }, fonte: FONTE_RESERVA, obtidoEm: new Date(), desatualizado: false };
+}
+
+async function serieSsd(id: number, de: string, ate: string): Promise<Dado<Serie>> {
   if (!Number.isInteger(id) || id <= 0 || !RE_DATA.test(de) || !RE_DATA.test(ate)) throw new Error('Parâmetros de série inválidos.');
   const l = await lembrar('ssd', `serie:${id}:${de}:${ate}`, ttlPorData(ate, TTL.hora, TTL.historico), async () => {
     const r = esquema.safeParse(await buscarJson(`${BASE}TimeSeries/${id}/Data/${de}/${ate}`));

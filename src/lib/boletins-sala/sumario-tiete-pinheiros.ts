@@ -2,7 +2,7 @@ import 'server-only';
 import { DIAGRAMA_ALTO_TIETE, ehEstruturaEmae } from '@/conteudo/diagrama-alto-tiete';
 import { paresDoDiagrama } from '@/conteudo/diagramas-unifilares';
 import { valoresComportasEm, valoresEmaeEm } from '../hidrologia/alto-tiete';
-import { ALTO_TIETE_SABESP } from '../hidrologia/represas-sabesp';
+import { ALTO_TIETE_SABESP, valoresDiagramaComSabesp } from '../hidrologia/represas-sabesp';
 import { leiturasCota, POSTO_TAIACUPEBA, situacaoVertimento, type SituacaoVertimento } from '../hidrologia/vertimento-taiacupeba';
 import { medicoes } from '../integracoes/sibh-medicoes';
 import { erroSeguro, log } from '../log';
@@ -19,7 +19,8 @@ import { operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, 
  *     afluência, defluência e variação de volume) e execução das descargas,
  *     como no Sumário Executivo do Sistema Cantareira (as mesmas funções), pela
  *     API da Sabesp nos dados das 07h (pedido da Sala em 18/12/2026; o SSD, com
- *     os mesmos números, só depois das 09h, fica de reserva);
+ *     os mesmos números, só depois das 09h, fica de reserva: entra no valor que a
+ *     Sabesp não tiver, não publicar ou quando ela estiver fora);
  *   - Taiaçupeba no diagnóstico executivo: vertimento pelo vertedor livre (cota
  *     do posto 1000019 do SIBH e a fórmula da planilha Vazoes_Vertimento_SPAT_OAR)
  *     e os dados operacionais da Sabesp (afluência, ETA e transferência
@@ -113,7 +114,7 @@ async function taiacupebaEm(t: number): Promise<Taiacupeba> {
   };
 }
 
-/** Pares do SSD do diagrama (as estruturas da EMAE, códigos 92xx, vêm da planilha). */
+/** Pares (local e variável, nos códigos do SSD) do diagrama; as estruturas da EMAE, códigos 92xx, vêm da planilha. */
 const PARES_SSD = paresDoDiagrama(DIAGRAMA_ALTO_TIETE)
   .map((p) => p.split(':').map(Number) as [number, number])
   .filter(([space]) => !ehEstruturaEmae(space));
@@ -122,7 +123,8 @@ export type DiagramaAltoTiete = Pick<ValoresDiagrama, 'data' | 'instante' | 'val
 
 /**
  * Valores do diagrama da Bacia do Alto Tietê no instante (no máximo agora):
- * represas e túneis da Sabesp (SSD do dia), postos e chuva do SIBH até o
+ * represas e túneis pela API da Sabesp (dado das 07h; o que ela não tiver ou não
+ * publicar vem do SSD, par a par), postos e chuva do SIBH até o
  * instante (como no diagrama do sumário do Cantareira), Billings e estruturas
  * da EMAE na última hora lançada até ele e as comportas que valem nele. Uma
  * fonte fora não derruba as outras: fica sem valor ("—") e entra na mensagem.
@@ -130,7 +132,7 @@ export type DiagramaAltoTiete = Pick<ValoresDiagrama, 'data' | 'instante' | 'val
 export async function diagramaAltoTieteEm(instante: number): Promise<DiagramaAltoTiete> {
   const t = Math.min(instante, Date.now());
   const [base, emae, comportas] = await Promise.all([
-    valoresDoDiagramaEm(DIAGRAMA_ALTO_TIETE, t, 'diagrama-alto-tiete', { pares: PARES_SSD, soComCota: true }),
+    valoresDoDiagramaEm(DIAGRAMA_ALTO_TIETE, t, 'diagrama-alto-tiete', { pares: PARES_SSD, soComCota: true, represas: valoresDiagramaComSabesp }),
     valoresEmaeEm(t).catch(() => ({})),
     valoresComportasEm(t).catch(() => ({})),
   ]);

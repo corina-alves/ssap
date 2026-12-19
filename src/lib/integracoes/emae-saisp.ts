@@ -317,15 +317,20 @@ async function naVez<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Uma consulta ao SAISP, com até 3 tentativas (login recusado não tenta de novo). */
+/**
+ * Uma consulta ao SAISP, com até 3 tentativas. O login recusado (401) também tenta de
+ * novo, depois de uma pausa: desde 19/12/2026 o SAISP recusa, de vez em quando, o mesmo
+ * login que aceitou segundos antes (responde 401 depois de ~30 s); só a recusa nas 3
+ * tentativas chega como ErroLogin.
+ */
 async function baixarTentando(url: string): Promise<string> {
   let erro: unknown;
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
     try {
       return await naVez(() => baixar(url));
     } catch (e) {
-      if (e instanceof ErroLogin) throw e;
       erro = e;
+      if (e instanceof ErroLogin && tentativa < 3) await new Promise((ok) => setTimeout(ok, 1_500 * tentativa));
     }
   }
   throw erro;
@@ -416,10 +421,9 @@ async function lerCanalEmBlocos(canal: number, de: number, ate: number, agora: n
   const serie: Serie = new Map();
   let falhas = 0;
   for (const r of lidos) {
-    if (r.status === 'rejected') {
-      if (r.reason instanceof ErroLogin) throw r.reason;
-      falhas++;
-    } else for (const [k, v] of r.value) serie.set(k, v);
+    // bloco recusado (mesmo depois das tentativas) fica sem leitura, como um bloco sem resposta
+    if (r.status === 'rejected') falhas++;
+    else for (const [k, v] of r.value) serie.set(k, v);
   }
   return { serie, falhas };
 }
@@ -441,16 +445,20 @@ async function baixarSeries(de: number, ate: number, agora: number): Promise<{ s
   const series: Series = new Map();
   const erros: string[] = [];
   let falhas = 0;
+  let recusados = 0;
   lidos.forEach((r, i) => {
     if (r.status === 'fulfilled') {
       series.set(canais[i]!, r.value.serie);
       falhas += r.value.falhas;
       return;
     }
-    if (r.reason instanceof ErroLogin) throw r.reason;
+    // login recusado num canal só (SAISP instável): o canal fica sem dado e os outros entram
+    if (r.reason instanceof ErroLogin) recusados++;
     erros.push(`${canais[i]} (${(r.reason as Error).message})`);
     falhas++;
   });
+  // todos recusados: aí sim o login (usuário ou senha)
+  if (recusados === canais.length) throw (lidos[0] as PromiseRejectedResult).reason;
   if (erros.length === canais.length) throw new ErroFonte(`Não foi possível acessar o SAISP: ${erros.join('; ')}`);
   return { series, falhas };
 }

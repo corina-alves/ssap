@@ -2,7 +2,7 @@ import 'server-only';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, type Diagrama } from '@/conteudo/diagramas-unifilares';
 import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
-import { pontosCantareira, valoresDiagramaCantareira } from '../hidrologia/represas-sabesp';
+import { pontosCantareira, valoresDiagramaComSabesp } from '../hidrologia/represas-sabesp';
 import { horaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
 import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
 import { somarDias } from '../integracoes/comum';
@@ -268,7 +268,7 @@ const JANELA_POSTO_MS = 3 * HORA;
 async function diagrama(instante: number): Promise<ValoresDiagrama> {
   const t = Math.min(instante, Date.now());
   const data = diaSp(t);
-  const { valores, ssdVazio, semPostos, semChuva } = await valoresDoDiagramaEm(DIAGRAMA_PIRACICABA, t, 'diagrama-piracicaba', { represas: valoresDiagramaCantareira });
+  const { valores, ssdVazio, semPostos, semChuva } = await valoresDoDiagramaEm(DIAGRAMA_PIRACICABA, t, 'diagrama-piracicaba', { represas: valoresDiagramaComSabesp });
   const falhas = [ssdVazio && `${FONTE_SSD} sem dados`, semPostos && `${FONTE_SIBH} indisponível (postos sem valor)`, semChuva && `${FONTE_SIBH} (chuva) indisponível`].filter(Boolean);
   return {
     ...coleta(`${FONTE_SSD} · ${FONTE_SIBH}`, !ssdVazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
