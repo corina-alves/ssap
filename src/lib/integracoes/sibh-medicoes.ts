@@ -26,7 +26,11 @@ export type Medicao = [id: string, data: string, valor: number | null, vazao: nu
 // Sem 'month' de propósito: agrupado por mês o SIBH leva cerca de 60 s por
 // consulta (medido em 05/10/2026); por dia, o mesmo período volta em menos de 1 s.
 export type Grupo = 'minute' | 'hour' | 'day';
-export type Pedido = { ids: number[]; ini: number; fim: number; grupo: Grupo; ttlSeg: number; timeoutMs?: number };
+/**
+ * `esperaMaxSeg` (telas públicas): passado esse tempo, quem pediu recebe a cópia
+ * guardada (se tiver no máximo `validadeMaxSeg`) e a consulta segue em segundo plano.
+ */
+export type Pedido = { ids: number[]; ini: number; fim: number; grupo: Grupo; ttlSeg: number; timeoutMs?: number; esperaMaxSeg?: number; validadeMaxSeg?: number };
 
 /** Instante (ms) → texto UTC que o SIBH espera. */
 const z = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
@@ -94,7 +98,10 @@ async function buscarPedido(p: Pedido): Promise<Medicao[]> {
 export async function medicoes(servico: string, pedidos: Record<string, Pedido>): Promise<Record<string, Medicao[] | null>> {
   const chaves = Object.keys(pedidos);
   const listas = await Promise.all(
-    chaves.map(async (chave) => (await lembrar(servico, chave, pedidos[chave]!.ttlSeg, () => buscarPedido(pedidos[chave]!)))?.valor ?? null),
+    chaves.map(async (chave) => {
+      const p = pedidos[chave]!;
+      return (await lembrar(servico, chave, p.ttlSeg, () => buscarPedido(p), { esperaMaxSeg: p.esperaMaxSeg, validadeMaxSeg: p.validadeMaxSeg }))?.valor ?? null;
+    }),
   );
   return Object.fromEntries(chaves.map((c, i) => [c, listas[i]!]));
 }
@@ -150,10 +157,15 @@ export function mediaChuva(postos: Record<string, ChuvaPosto> | null | undefined
 
 export type Cotas = { atencao: number | null; alerta: number | null; emergencia: number | null; extravasamento: number | null };
 
-/** Cotas de alerta dos postos (parameters; cm → m). Guardadas por 1 dia. */
-export async function cotasAlerta(servico: string, ids: number[]): Promise<Record<string, Cotas> | null> {
+/**
+ * Cotas de alerta dos postos (parameters; cm → m). Guardadas por 1 h (eram 24 h:
+ * uma cota cadastrada no SIBH levava um dia para aparecer; em 15/12/2026 a Sala
+ * cadastrou a do 4D-010T e ela não vinha). `ttlSeg`: prazo menor para quem
+ * precisa da cota recém-cadastrada (o sumário, ao "Atualizar dados da API").
+ */
+export async function cotasAlerta(servico: string, ids: number[], ttlSeg = 3600): Promise<Record<string, Cotas> | null> {
   const unicos = [...new Set(ids)];
-  const l = await lembrar(servico, `parametros:${unicos.join(',')}`, 86_400, async () => {
+  const l = await lembrar(servico, `parametros:${unicos.join(',')}`, ttlSeg, async () => {
     const url = `${SIBH}parameters?parameterizable_type=StationPrefix&${unicos.map((i) => `parameterizable_ids[]=${i}`).join('&')}`;
     const r = await sibh(url);
     if (!Array.isArray(r)) return null;
@@ -210,4 +222,31 @@ export function leitura(med: Medicao[] | null, alvo: number): Record<string, { n
     if (dif <= 600_000 && v !== null && (!melhor[id] || dif < melhor[id].dif)) melhor[id] = { dif, nivel: v / 100, vazao: q };
   }
   return Object.fromEntries(Object.entries(melhor).map(([id, m]) => [id, { nivel: m.nivel, vazao: m.vazao }]));
+}
+
+// ---------------------------------------------------------------- comportas das barragens
+
+/** Comporta no último evento de uma barragem: id ("F-1" = de fundo) e status como o SIBH manda ("true" = aberta). */
+export type ComportaSibh = { id: string; status: string };
+/** Último evento de comportas de uma barragem; `inicio` = hora da manobra (ISO, UTC). */
+export type EventoBarragem = { id: number | undefined; inicio: string | null; comportas: ComportaSibh[] };
+
+type BarragemSibh = { id?: number; last_event?: { start_date?: unknown; options?: { gates?: Record<string, { id?: unknown; status?: unknown }> } }[] };
+
+/**
+ * Último evento de comportas das barragens `ids` (API v1 /dams, sem login, uma
+ * consulta para todas). Sem cache: quem chama guarda. Comporta fora do evento
+ * não aparece (nunca vira aberta nem fechada aqui).
+ */
+export async function ultimoEventoBarragens(ids: number[]): Promise<EventoBarragem[]> {
+  const j = await buscarJson(`${SIBH_API_V1}dams?${ids.map((i) => `ids[]=${i}`).join('&')}&with_last_event=true&custom_fields[]=last_event`, { timeoutMs: 30_000 });
+  if (!Array.isArray(j)) throw new Error('resposta inesperada do SIBH (dams)');
+  return (j as BarragemSibh[]).map((b) => {
+    const e = b?.last_event?.[0];
+    return {
+      id: b?.id,
+      inicio: typeof e?.start_date === 'string' ? e.start_date : null,
+      comportas: Object.values(e?.options?.gates ?? {}).map((g) => ({ id: String(g.id ?? ''), status: String(g.status) })),
+    };
+  });
 }

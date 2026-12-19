@@ -9,13 +9,15 @@ import {
   volumeUtil,
   type Estacao,
 } from '@/conteudo/sumario-automatico-tp';
+// regras da situação operacional, as mesmas do sumário tradicional (puras, também no diagrama da Bacia do Alto Tietê)
+import { statusBomba, statusRetiro, statusUsinaSaoPaulo } from '@/conteudo/operacao-emae';
 import { query } from '../db';
 import { lembrar } from '../integracoes/cache';
 import { comoDado, hojeSp, somarDias, type Dado } from '../integracoes/comum';
 import { emaeSaisp, instanteDaPosicao, linhaPreenchida, numeroPlanilha, slotsHorarios } from '../integracoes/emae-saisp';
-import { arred, buscarJson, numero } from '../integracoes/http';
+import { arred, numero } from '../integracoes/http';
 import { chuvaPrevistaGrade } from '../integracoes/openmeteo';
-import { chuvaAcumuladaPostos, cotasAlerta, instante, mediaChuva, medicoes, SIBH_API_V1, type Cotas, type Medicao } from '../integracoes/sibh-medicoes';
+import { chuvaAcumuladaPostos, cotasAlerta, instante, mediaChuva, medicoes, ultimoEventoBarragens, type Cotas, type EventoBarragem, type Medicao } from '../integracoes/sibh-medicoes';
 import { erroSeguro, log } from '../log';
 
 /**
@@ -29,7 +31,6 @@ import { erroSeguro, log } from '../log';
  */
 
 const SERVICO = 'sumario_tp';
-const SIBH_V1 = SIBH_API_V1;
 const HORA = 3_600_000;
 
 // ---------------------------------------------------------------- horários
@@ -216,15 +217,12 @@ export type Comportas = {
   movel: { superficie: { abertas: number; total: number }; fundo: { abertas: number; total: number } } | null;
 };
 
-type Barragem = { id?: number; last_event?: { options?: { gates?: Record<string, { id?: unknown; status?: unknown }> } }[] };
-
-/** Último evento de comportas da Penha e da Barragem Móvel (API v1 /dams). "F…" = comporta de fundo. */
+/** Último evento de comportas da Penha e da Barragem Móvel (API v1 /dams, a consulta comum). "F…" = comporta de fundo. */
 export async function comportas(): Promise<Dado<Comportas>> {
   const l = await lembrar(SERVICO, 'comportas', 300, async () => {
-    const j = await buscarJson(`${SIBH_V1}dams?ids[]=${BARRAGEM_PENHA}&ids[]=${BARRAGEM_MOVEL}&with_last_event=true&custom_fields[]=last_event`, { timeoutMs: 30_000 });
-    if (!Array.isArray(j)) throw new Error('resposta inesperada do SIBH (dams)');
-    const contar = (b: Barragem | undefined) => {
-      const gates = Object.values(b?.last_event?.[0]?.options?.gates ?? {}).map((g) => ({ fundo: String(g.id ?? '').toUpperCase().startsWith('F'), aberta: String(g.status) === 'true' }));
+    const j = await ultimoEventoBarragens([BARRAGEM_PENHA, BARRAGEM_MOVEL]);
+    const contar = (b: EventoBarragem | undefined) => {
+      const gates = (b?.comportas ?? []).map((g) => ({ fundo: g.id.toUpperCase().startsWith('F'), aberta: g.status === 'true' }));
       if (!gates.length) return null;
       const grupo = (fundo: boolean) => {
         const gs = gates.filter((g) => g.fundo === fundo);
@@ -232,8 +230,8 @@ export async function comportas(): Promise<Dado<Comportas>> {
       };
       return { superficie: grupo(false), fundo: grupo(true) };
     };
-    const penha = contar((j as Barragem[]).find((b) => b.id === BARRAGEM_PENHA));
-    const movel = contar((j as Barragem[]).find((b) => b.id === BARRAGEM_MOVEL));
+    const penha = contar(j.find((b) => b.id === BARRAGEM_PENHA));
+    const movel = contar(j.find((b) => b.id === BARRAGEM_MOVEL));
     return { penha: penha?.superficie ?? null, movel };
   });
   return comoDado('SIBH — SP Águas', l);
@@ -291,11 +289,6 @@ export type Emae = {
   operacao: { retiro: string | null; usinaSp: string | null; pedreira: string | null };
 };
 
-/** Regras da situação operacional, as mesmas do sumário tradicional. */
-const statusBomba = (q: number | null) => (q === null || q > 0 ? null : q < 0 ? 'Bombeamento ligado' : 'Bombeamento desligado');
-// Usina São Paulo (Traição, vazão de Pinheiros Inferior/Superior): negativa → ligado; zero ou positiva → desligado
-const statusUsinaSaoPaulo = (q: number | null) => (q === null ? null : q < 0 ? 'Bombeamento ligado' : 'Bombeamento desligado');
-const statusRetiro = (q: number | null) => (q === null ? null : q !== 0 ? 'Parcialmente aberta' : 'Totalmente fechada');
 
 const FONTE_EMAE = 'EMAE (SAISP)';
 const ymdDeDmy = (dmy: string) => `${dmy.slice(6, 10)}-${dmy.slice(3, 5)}-${dmy.slice(0, 2)}`;

@@ -223,7 +223,7 @@ export function TelaPainel({ data, hoje, sistemaInicial, vistaInicial }: { data:
       <header className="pi-topo">
         <div>
           <h2>
-            <i className="bi bi-sliders" /> Análise por sistema
+            <i className="bi bi-sliders" /> Sistemas Produtores
           </h2>
           <span className="pi-fonte">
             Fonte: SSD SP Águas · dado mais recente: <b>{atualizado ? dataBr(atualizado) : '—'}</b>

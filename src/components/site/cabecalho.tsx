@@ -51,6 +51,7 @@ const GRUPOS: Grupo[] = [
       { href: '/boletins/integrado', rotulo: 'Boletim Integrado', icone: 'bi-layers' },
       { href: '/boletins/alto-tiete-pinheiros', rotulo: 'Sumário Executivo Alto Tietê', icone: 'bi-layers' },
       { href: '/boletins/ribeira', rotulo: 'Sumário Executivo Vale do Ribeira', icone: 'bi-layers' },
+      { href: '/boletins/cantareira', rotulo: 'Sumário Executivo Sistema Cantareira', icone: 'bi-layers' },
     ],
   },
   {

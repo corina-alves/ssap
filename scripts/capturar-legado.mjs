@@ -128,29 +128,17 @@ for (const a of ['estilo', 'protocolo_escassez']) {
   console.log(`antigo-${a}.css gerado${regrasGlobais.length ? `  ATENÇÃO, regras globais: ${regrasGlobais.join(' | ')}` : ''}`);
 }
 
-// Sumários Executivos de Cheias (acesso/sumario_executivo_cheias): o HTML
-// original vai inteiro (só mudam os endereços que ele chama) e é servido pela rota depois do login;
-// imagens e contornos (sem dado restrito) ficam em public/acesso/sumario_executivo_cheias/.
-// O do Tietê-Pinheiros vem do SSSP_limpo, que tem os dados da EMAE pelo SAISP (emae_saisp.php).
+// Sumários Executivos de Cheias (acesso/sumario_executivo_cheias): o HTML veio do PHP (só mudavam os
+// endereços que ele chama) e é servido pela rota depois do login; imagens e contornos (sem dado restrito)
+// ficam em public/acesso/sumario_executivo_cheias/. Os dois sumários não são mais capturados: desde 17/12/2026
+// são mantidos em src/conteudo/legado/sumario_cheias_tiete_pinheiros.ts (represas do Alto Tietê, diagrama do
+// painel) e src/conteudo/legado/sumario_cheias_ribeira_iguape.ts, com o cabeçalho em todas as folhas como no
+// Sumário Executivo do Sistema Cantareira. O esquema do Tietê-Pinheiros (img/diagrama.png) continua vindo do SSSP_limpo.
 const SUMARIO_ORIGEM = { tiete_pinheiros: 'C:/xampp_/htdocs/SSSP_limpo/sumario_executivo_cheias' };
 {
   const pasta = 'sumario_executivo_cheias';
   const origem = join(PHP_DIR, 'acesso', pasta);
   const publico = join(RAIZ, 'public', 'acesso', pasta);
-  for (const chave of ['ribeira_iguape', 'tiete_pinheiros']) {
-    // As chamadas do sumário (proxies do SIBH e da EMAE, captura do diagrama) ganham os nomes das rotas do Next.
-    const html = readFileSync(join(SUMARIO_ORIGEM[chave] ?? origem, `sumario_executivo_${chave}.html`), 'utf8')
-      .replaceAll('api_proxy.php', 'api-sibh')
-      .replaceAll('emae_saisp.php', 'api-emae')
-      .replaceAll('capturar_diagrama_ribeira.php', 'capturar-diagrama-ribeira')
-      .replaceAll('capturar_diagrama.php', 'capturar-diagrama');
-    if (/[\w-]+\.php/.test(html)) throw new Error(`sumário ${chave}: sobrou chamada a .php`);
-    writeFileSync(
-      join(destino, `sumario_cheias_${chave}.ts`),
-      `// Gerado por scripts/capturar-legado.mjs a partir de acesso/${pasta}/sumario_executivo_${chave}.html — não edite à mão.\nexport default ${JSON.stringify(html)};\n`,
-    );
-    console.log(`acesso/${pasta}/${chave}`.padEnd(36), String(html.length).padStart(6), 'caracteres');
-  }
   // O esquema do Tietê-Pinheiros também vem do SSSP_limpo (imagem nova de 25/11/2026, 1872×622:
   // a mesma medida está em TAMANHO_ESQUEMA do Painel de Monitoramento).
   const origemArquivo = { 'img/diagrama.png': SUMARIO_ORIGEM.tiete_pinheiros };

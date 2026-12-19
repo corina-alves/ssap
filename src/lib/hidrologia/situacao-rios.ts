@@ -44,8 +44,13 @@ export function filtrarTipo(postos: Posto[], tipo: TipoPonto): Posto[] {
 
 /** Variação em 1 h (m) a partir da qual o nível é considerado subindo/descendo. */
 const LIMIAR_TENDENCIA = 0.01;
+/** A leitura de "1 h antes" é a mais recente com pelo menos este intervalo (s) da atual. */
+export const INTERVALO_VARIACAO_SEG = 3000;
 
 export type Tendencia = 'elevacao' | 'reducao' | 'estavel';
+/** Tendência do nível pela variação em ~1 h (m): a regra do Chuva Agora e dos avisos da Defesa Civil. */
+export const tendenciaDe = (variacao1h: number): Tendencia =>
+  variacao1h > LIMIAR_TENDENCIA ? 'elevacao' : variacao1h < -LIMIAR_TENDENCIA ? 'reducao' : 'estavel';
 export type Posto = {
   id: string;
   prefixo: string;
@@ -196,11 +201,11 @@ async function montar(): Promise<SituacaoGeral> {
         p.medido_em = t;
       }
       const ref = p.hora!;
-      const antes = lista.find(([t2]) => ref - t2 >= 3000)?.[1]; // leitura mais próxima de 1 h antes
+      const antes = lista.find(([t2]) => ref - t2 >= INTERVALO_VARIACAO_SEG)?.[1]; // leitura mais próxima de 1 h antes
       if (antes !== undefined) {
         const d = p.nivel - antes;
         p.variacao_1h = arred(d);
-        p.tendencia = d > LIMIAR_TENDENCIA ? 'elevacao' : d < -LIMIAR_TENDENCIA ? 'reducao' : 'estavel';
+        p.tendencia = tendenciaDe(d);
       }
     }
   }

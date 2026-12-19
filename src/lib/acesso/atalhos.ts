@@ -103,6 +103,14 @@ export const ATALHOS: Record<string, Atalho[]> = {
       icone: 'bi-pencil-square',
       permissao: 'criar_boletim',
     },
+    {
+      modulo: 'boletins',
+      titulo: 'Sumário Executivo — Sistema Cantareira',
+      descricao: 'Crie o sumário na data e hora de referência, confira e complete os dados, use "Gerar PDF" e cadastre o PDF como boletim.',
+      href: '/acesso/sumario_cantareira',
+      icone: 'bi-pencil-square',
+      permissao: 'criar_boletim',
+    },
   ],
   ribeira: [SUMARIO_RIBEIRA],
   cetesb: [

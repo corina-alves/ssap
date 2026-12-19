@@ -492,14 +492,16 @@ export function acumuladoRadar(med: Medicao[] | null, ids: number[], data: strin
  * leituras chegam com uns 30 min de atraso, então o dia que acabou de fechar
  * ainda segue o prazo curto por 2 h).
  */
-export async function chuvaRadarDia(ids: number[], data: string): Promise<Record<string, { valor: number; data: string; hora: string } | null>> {
+/** `esperaMaxSeg` (dia corrente): passado esse tempo, a cópia guardada da última hora, sem esperar o SIBH. */
+export async function chuvaRadarDia(ids: number[], data: string, esperaMaxSeg?: number): Promise<Record<string, { valor: number; data: string; hora: string } | null>> {
   if (!ids.length) return {};
   const ord = [...new Set(ids)].sort((a, b) => a - b);
   const ini = inicioDiaSp(data);
   const fim = ini + 24 * HORA_MS;
   const recente = Date.now() < fim + 2 * HORA_MS;
   const chave = `${data}:${ord.join(',')}`;
-  const r = await medicoes('painel-radar', { [chave]: { ids: ord, ini, fim, grupo: 'minute', ttlSeg: recente ? 300 : 86_400, timeoutMs: 30_000 } });
+  const espera = recente && esperaMaxSeg ? { esperaMaxSeg, validadeMaxSeg: 3600 } : {};
+  const r = await medicoes('painel-radar', { [chave]: { ids: ord, ini, fim, grupo: 'minute', ttlSeg: recente ? 300 : 86_400, timeoutMs: 30_000, ...espera } });
   return acumuladoRadar(r[chave] ?? null, ord, data);
 }
 

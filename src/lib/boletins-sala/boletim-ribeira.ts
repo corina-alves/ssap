@@ -277,28 +277,35 @@ export async function estruturas(ref: Periodo): Promise<Dado<Estruturas>> {
 /**
  * Volume útil do Reservatório Capivari: API do Monitoramento Hidrológico de
  * Bacias (MHB) da Copel, ponto 32 "Res Capivari" (UHE Gov. Parigot de Souza).
- * Registros de hora em hora, só do dia corrente (o parâmetro "dias" não traz
- * dias anteriores); a hora mais recente pode vir sem valor. Só o registro das
- * 07h vale para o boletim: a leitura das 07h fica em boletim_ribeira_leituras
+ * Registros de hora em hora; com "dias", só os do dia corrente ("dias" não traz
+ * dias anteriores; o parâmetro "inicio" traz, ver leiturasCopelDesde); a hora
+ * mais recente pode vir sem valor. Só o registro das 07h vale para o boletim:
+ * a leitura das 07h fica em boletim_ribeira_leituras
  * (fonte 'copel'), o que dá o valor de ontem antes das 07h de hoje e a última
  * medição válida quando a Copel não responder.
  */
 const COPEL_PONTO = 32;
-const COPEL_URL = `https://www.copel.com/mhbweb/api/service/v1/historico?ponto=${COPEL_PONTO}&dias=2`;
+const COPEL_HISTORICO = 'https://www.copel.com/mhbweb/api/service/v1/historico';
 export const FONTE_COPEL = 'Copel — Monitoramento Hidrológico de Bacias';
 
-type RegistroCopel = { em: number; volume: number | null; nivel: number | null };
+export type RegistroCopel = { em: number; volume: number | null; nivel: number | null; vertida: number | null };
 
-const esquemaCopel = z.array(z.looseObject({ data: z.string(), volumeUtil: z.number().nullable().optional(), nivel: z.number().nullable().optional() }));
+const esquemaCopel = z.array(
+  z.looseObject({ data: z.string(), volumeUtil: z.number().nullable().optional(), nivel: z.number().nullable().optional(), vazaoVertida: z.number().nullable().optional() }),
+);
 
-/** Registros de hoje da Copel, com cache de 10 min (o mesmo do tempo real do SIBH). */
-async function registrosCopel(): Promise<RegistroCopel[] | null> {
-  const l = await lembrar(SERVICO, `copel:${COPEL_PONTO}`, TTL_RECENTE, async () => {
-    const r = esquemaCopel.safeParse(await buscarJson(COPEL_URL, { timeoutMs: 20_000 }));
+/**
+ * Registros da Copel, com cache de 10 min (o mesmo do tempo real do SIBH): sem `inicio`, os de hoje;
+ * com ele (AAAA-MM-DDTHH:MM:SS, horário de Brasília), os de lá até agora.
+ */
+async function registrosCopel(inicio?: string): Promise<RegistroCopel[] | null> {
+  const url = `${COPEL_HISTORICO}?ponto=${COPEL_PONTO}&${inicio ? `inicio=${inicio}` : 'dias=2'}`;
+  const l = await lembrar(SERVICO, `copel:${COPEL_PONTO}${inicio ? `:${inicio}` : ''}`, TTL_RECENTE, async () => {
+    const r = esquemaCopel.safeParse(await buscarJson(url, { timeoutMs: 20_000 }));
     if (!r.success) throw new Error('formato inesperado da Copel');
     const lista = r.data.flatMap((x) => {
       const em = Date.parse(x.data); // vem com o fuso (-03:00)
-      return Number.isFinite(em) ? [{ em, volume: x.volumeUtil ?? null, nivel: x.nivel ?? null }] : [];
+      return Number.isFinite(em) ? [{ em, volume: x.volumeUtil ?? null, nivel: x.nivel ?? null, vertida: x.vazaoVertida ?? null }] : [];
     });
     return lista.length ? lista : null;
   });
@@ -399,27 +406,16 @@ async function volumeCopelHora(fim: number): Promise<VolumeCopel> {
   return { estado: 'indisponivel', motivo, ultima: null };
 }
 
-/** Até 3h de defasagem: a Copel publica de hora em hora e a hora mais recente costuma vir vazia. */
-const COPEL_DEFASAGEM = 3 * HORA;
-
 /**
- * Sumário emitido (sumario_executivo_ribeira_iguape.html): o registro mais
- * recente com valor até `ref` (Referência 2), com até 3h de defasagem. Para
- * datas anteriores a hoje, só a leitura das 07h guardada daquele dia. Nunca lança.
+ * Sumário Executivo emitido (sumario_executivo_ribeira_iguape.html): as leituras horárias da
+ * Copel desde `inicio` (ms; hora cheia, no máximo MAX_PERIODO_DIAS + 1 dias para trás) até agora,
+ * como o copel_proxy.php do sumário em PHP. A página escolhe as das Referências 1 e 2 (volume útil,
+ * nível e vazão vertida, como na tabela do site da Copel). null: a Copel não respondeu.
  */
-export async function volumeCopelAte(ref: number): Promise<VolumeCopel> {
-  const dia = paraCampo(ref).slice(0, 10);
-  const [registros, guardada] = await Promise.all([registrosCopel().catch(() => null), copelGuardada(dia)]);
-  const r = registros?.filter((x) => x.volume !== null && x.em <= ref + 60_000).sort((a, b) => a.em - b.em).at(-1);
-  if (r && ref - r.em <= COPEL_DEFASAGEM) return { estado: 'ok', valor: r.volume!, lidoEm: r.em };
-  if (guardada && guardada.lidoEm <= ref + 60_000 && ref - guardada.lidoEm <= COPEL_DEFASAGEM) return { estado: 'ok', valor: guardada.valor, lidoEm: guardada.lidoEm };
-  const anterior = await copelAnterior(dia);
-  const motivo = !registros
-    ? 'A Copel não respondeu agora.'
-    : Math.min(...registros.map((x) => x.em)) > ref
-      ? 'A Copel só disponibiliza o dia corrente: não há registro para a data escolhida.'
-      : 'A Copel não publicou registro nas 3h anteriores a este horário.';
-  return { estado: 'indisponivel', motivo, ultima: anterior ? { valor: anterior.valor, lidoEm: anterior.lidoEm } : null };
+export async function leiturasCopelDesde(inicio: number): Promise<RegistroCopel[] | null> {
+  const agora = Date.now();
+  const t = Math.min(Math.max(inicio, agora - (MAX_PERIODO_DIAS + 1) * 24 * HORA), agora);
+  return registrosCopel(`${paraCampo(Math.floor(t / HORA) * HORA).slice(0, 13)}:00:00`).catch(() => null);
 }
 
 // ---------------------------------------------------------------- chuva na UGRHI 11

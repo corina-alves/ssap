@@ -116,6 +116,74 @@ export async function resumoRecente(ymd = hojeSp(), maxDias = 5): Promise<Dado<{
   return comoDado(FONTE, r && { ...r, valor: { data: datas[i]!, sistemas: r.valor } });
 }
 
+// ---------------------------------------------------------------- elementos de um sistema (represas, túneis, elevatórias)
+
+const API = 'https://mananciais.sabesp.com.br/api/v4/';
+
+/**
+ * Valores de um dia dos elementos de um sistema: "idElemento:idParametro" → valor.
+ *   GET {API}sistemas/{id}/elementos/dados/resumo-diario/{AAAA-MM-DD}
+ * O dia D é o período de 07h de D−1 às 07h de D e sai às 07h (os dados do SSD,
+ * os mesmos números, só depois das 09h). Catálogos: {API}elementos e {API}parametros.
+ */
+export type ValoresElementos = Record<string, number>;
+
+const esquemaElementos = z.object({
+  data: z.array(z.looseObject({ idElemento: z.number(), idParametro: z.number(), value: z.unknown() })).nullable().optional(),
+});
+
+/** Só os elementos pedidos (a resposta traz uns 160 valores). null: dia ainda não publicado. */
+export function normalizarElementos(json: unknown, elementos: readonly number[]): ValoresElementos | null {
+  const r = esquemaElementos.safeParse(json);
+  if (!r.success) throw new Error('formato inesperado da SABESP');
+  const quer = new Set(elementos);
+  const saida: ValoresElementos = {};
+  for (const m of r.data.data ?? []) {
+    const v = numero(m.value);
+    if (v !== null && quer.has(m.idElemento)) saida[`${m.idElemento}:${m.idParametro}`] = v;
+  }
+  return Object.keys(saida).length ? saida : null;
+}
+
+/**
+ * Prazo do cache de um dia: o de hoje, 5 min (o "Atualizar" do sumário pega o
+ * que a Sabesp publicou há pouco); a última semana, 30 min (a Sabesp ainda
+ * consolida); antes disso, para sempre.
+ */
+function ttlDia(ymd: string): number {
+  const hoje = hojeSp();
+  if (ymd >= hoje) return 300;
+  return ymd >= somarDias(hoje, -7) ? TTL.operacional : TTL.historico;
+}
+
+/** Valores de um dia dos elementos pedidos de um sistema; null se a Sabesp não publicou o dia (ou está fora e sem reserva). */
+export async function elementosDoDia(sistema: number, ymd: string, elementos: readonly number[]): Promise<ValoresElementos | null> {
+  const lista = [...new Set(elementos)].sort((a, b) => a - b);
+  const r = await lembrar(
+    'sabesp',
+    `elementos:${sistema}:${lista.join(',')}:${ymd}`,
+    ttlDia(ymd),
+    async () => normalizarElementos(await buscarJson(`${API}sistemas/${sistema}/elementos/dados/resumo-diario/${encodeURIComponent(ymd)}`), lista),
+    // dia ainda não publicado: tenta de novo em 2 min
+    { esperaFalhaSeg: 120 },
+  );
+  return r?.valor ?? null;
+}
+
+const esquemaSerie = z.object({ data: z.array(z.looseObject({ value: z.unknown() })).nullable().optional() });
+
+/** Média do mês de `ymd` (do dia 1º até ele) de um parâmetro de um elemento: a série mensal da Sabesp. */
+export async function mediaMesElemento(elemento: number, parametro: number, ymd: string): Promise<{ valor: number; data: string } | null> {
+  const ini = `${ymd.slice(0, 8)}01`;
+  const r = await lembrar('sabesp', `media-mes:${elemento}:${parametro}:${ymd}`, ttlDia(ymd), async () => {
+    const j = esquemaSerie.safeParse(await buscarJson(`${API}elementos/${elemento}/dados/${parametro}/mensal/${ini}/${encodeURIComponent(ymd)}`));
+    if (!j.success) throw new Error('formato inesperado da SABESP');
+    const v = numero(j.data.data?.[0]?.value);
+    return v === null ? null : { valor: v, data: ini };
+  });
+  return r?.valor ?? null;
+}
+
 /** Resumos de vários dias (séries: curva de contingência, evolução). Busca em lotes de 10. */
 export async function resumosPeriodo(datas: string[]): Promise<Map<string, SistemaSabesp[]>> {
   const saida = new Map<string, SistemaSabesp[]>();
