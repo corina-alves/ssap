@@ -70,9 +70,6 @@
 .sc-tabela td.sc-pae-faixa { background: #ebf1de; }
 .sc-tabela td.sc-pae-acima { background: #ffff00; font-weight: 700; }
 .sc-th-leve { font-weight: 400; }
-/* asterisco em destaque (defluência de Atibainha) e a legenda dele: no CSS, fora do texto editável */
-.sc-tabela td.sc-asterisco::after { content: '*'; margin-left: 2px; color: #c62828; font-weight: 900; font-size: 1.15em; }
-.sc-nota-asterisco::before { content: '* '; color: #c62828; font-weight: 900; font-size: 1.15em; }
 /* situação de operação (Res. ANA/DAEE 614/2010): célula da tabela e estado do Sistema */
 .sc-tabela td.sc-op { font-weight: 700; }
 .sc-tabela td.sc-op.is-normal, .sc-area .sc-estado.is-normal { background: #4caf50; color: #fff; }

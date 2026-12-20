@@ -3,13 +3,13 @@ import { DIAGRAMA_ALTO_TIETE, ehEstruturaEmae } from '@/conteudo/diagrama-alto-t
 import { paresDoDiagrama } from '@/conteudo/diagramas-unifilares';
 import { valoresComportasEm, valoresEmaeEm } from '../hidrologia/alto-tiete';
 import { ALTO_TIETE_SABESP, valoresDiagramaComSabesp } from '../hidrologia/represas-sabesp';
-import { leiturasCota, POSTO_TAIACUPEBA, situacaoVertimento, type SituacaoVertimento } from '../hidrologia/vertimento-taiacupeba';
+import { leiturasCota, POSTO_PARAITINGA, POSTO_TAIACUPEBA, situacaoVertimento, VERTEDOR_PARAITINGA, type SituacaoVertimento } from '../hidrologia/vertimento-taiacupeba';
 import { medicoes } from '../integracoes/sibh-medicoes';
 import { erroSeguro, log } from '../log';
 import { descargas, FONTE_SIBH, FONTE_SSD, reservatorios, valoresDoDiagramaEm, type RepresaSsd } from './sumario-cantareira';
 import { diaSp, type Descargas, type LinhaDescarga, type Reservatorios, type ValoresDiagrama } from './sumario-cantareira-regras';
 import { statusDescarga } from './sumario-cantareira-textos';
-import { operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, type OperacionaisTaiacupeba } from './sumario-tiete-pinheiros-textos';
+import { operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, textoVertimentoParaitinga, type OperacionaisTaiacupeba } from './sumario-tiete-pinheiros-textos';
 
 /**
  * Dados do Sumário Executivo de Cheias do Tietê–Pinheiros (área restrita, o
@@ -70,6 +70,12 @@ export type RepresasAltoTiete = {
   reservatorios: Reservatorios;
   descargas: Descargas & { linhas: (LinhaDescarga & { status: string })[] };
   taiacupeba: Taiacupeba;
+  /**
+   * Vertimento de Paraitinga pelo vertedor livre (cotas do posto 1000281 e a fórmula da planilha). textos.vertimento:
+   * a frase do diagnóstico (null: sem vertimento a citar); vazaoVertida: só a vazão vertida na referência, para a
+   * página juntá-la ao início constatado pela equipe de campo.
+   */
+  paraitinga: { situacao: SituacaoVertimento; textos: { vertimento: string | null; vazaoVertida: string | null } };
 };
 
 /** Situação das represas do Alto Tietê, das descargas (o status pelas regras do Cantareira) e de Taiaçupeba na referência. */
@@ -77,12 +83,13 @@ export async function represasAltoTiete(ref: number): Promise<RepresasAltoTiete>
   const t = Math.min(ref, Date.now());
   const tSabesp = t - FECHA_SABESP_MS;
   const pontos = ALTO_TIETE_SABESP.pontos;
-  const [r, d, taiacupeba] = await Promise.all([
+  const [r, d, taiacupeba, paraitinga] = await Promise.all([
     reservatorios(tSabesp, REPRESAS_ALTO_TIETE, pontos),
     descargas(tSabesp, REPRESAS_ALTO_TIETE, pontos),
     taiacupebaEm(t),
+    paraitingaEm(t),
   ]);
-  return { data: diaSp(tSabesp), reservatorios: r, descargas: { ...d, linhas: d.linhas.map((l) => ({ ...l, status: statusDescarga(l) })) }, taiacupeba };
+  return { data: diaSp(tSabesp), reservatorios: r, descargas: { ...d, linhas: d.linhas.map((l) => ({ ...l, status: statusDescarga(l) })) }, taiacupeba, paraitinga };
 }
 
 /**
@@ -112,6 +119,23 @@ async function taiacupebaEm(t: number): Promise<Taiacupeba> {
       operacionais: textoOperacionais(operacionais, data),
     },
   };
+}
+
+/**
+ * Paraitinga na referência: as cotas do posto 1000281 nas 72 h até ela (o início do vertimento), na fórmula
+ * do vertedor de Paraitinga da planilha. Pedido da Sala em 20/12/2026.
+ */
+async function paraitingaEm(t: number): Promise<RepresasAltoTiete['paraitinga']> {
+  const chave = `paraitinga72h:${Math.floor(t / 600_000)}`;
+  const med = await medicoes(SERVICO, { [chave]: { ids: [POSTO_PARAITINGA], ini: t - JANELA_VERTIMENTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 } })
+    .then((r) => r[chave] ?? null)
+    .catch((e) => {
+      log.warn('sumario_tp_paraitinga', { fonte: FONTE_SIBH, erro: erroSeguro(e) });
+      return null;
+    });
+  const situacao: SituacaoVertimento =
+    med === null ? { estado: 'sem-dado' } : situacaoVertimento(leiturasCota(med, POSTO_PARAITINGA), t, { vertedor: VERTEDOR_PARAITINGA });
+  return { situacao, textos: { vertimento: textoVertimentoParaitinga(situacao, t), vazaoVertida: textoVazaoVertida(situacao) } };
 }
 
 /** Pares (local e variável, nos códigos do SSD) do diagrama; as estruturas da EMAE, códigos 92xx, vêm da planilha. */

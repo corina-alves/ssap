@@ -112,9 +112,6 @@ const slug = (s: string) =>
 
 const seta = (n: number) => (n > 0 ? '▲' : n < 0 ? '▼' : '▬');
 
-/** Local do SSD de Atibainha (defluência com o Túnel 5, marcada com asterisco). */
-const ATIBAINHA = 12;
-
 /** Primeiro número de um texto em pt-BR ("76,0% (acima)" → 76); null sem número. */
 const numeroDe = (t: string) => {
   const m = t.match(/-?\d+(?:,\d+)?/);
@@ -356,8 +353,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                   <Ed k={`res:${l.space}:cota`} tag="td" auto={vDia(l.cota)} />
                   <Ed k={`res:${l.space}:volume`} tag="td" auto={vDia(l.volume, 1)} />
                   <Ed k={`res:${l.space}:aflu`} tag="td" auto={vDia(l.afluencia)} />
-                  {/* Atibainha: a defluência soma a vazão descarregada e a transferida pelo Túnel 5 (o asterisco é do CSS: não entra na edição) */}
-                  <Ed k={`res:${l.space}:deflu`} tag="td" className={l.space === ATIBAINHA ? 'sc-asterisco' : undefined} auto={vDia(l.defluencia)} />
+                  {/* Atibainha: a defluência soma a vazão descarregada e a transferida pelo Túnel 5 (sem asterisco nem legenda, pedido da Sala em 20/12/2026) */}
+                  <Ed k={`res:${l.space}:deflu`} tag="td" auto={vDia(l.defluencia)} />
                   <Ed
                     k={`res:${l.space}:var`}
                     tag="td"
@@ -368,9 +365,6 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               ))}
             </tbody>
           </table>
-          {reservatorios?.linhas.some((l) => l.space === ATIBAINHA) && (
-            <Ed k="reservatorios.asterisco" tag="p" className="sc-nota sc-nota-asterisco" auto="Vazão descarregada na represa somada à vazão transferida pelo Túnel 5." />
-          )}
           <Ed
             k="reservatorios.fonte"
             tag="p"

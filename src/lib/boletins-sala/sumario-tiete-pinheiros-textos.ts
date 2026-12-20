@@ -1,6 +1,6 @@
 import { VAR } from '../hidrologia/painel-interativo';
 import { ALTO_TIETE_SABESP, ELEMENTO_AT, type DiaSabesp } from '../hidrologia/represas-sabesp';
-import { VERTEDOR_TAIACUPEBA, type SituacaoVertimento } from '../hidrologia/vertimento-taiacupeba';
+import { VERTEDOR_PARAITINGA, VERTEDOR_TAIACUPEBA, type SituacaoVertimento, type Vertedor } from '../hidrologia/vertimento-taiacupeba';
 import { somarDias } from '../integracoes/comum';
 import { paraCampo } from './sumario-cantareira-regras';
 
@@ -9,7 +9,7 @@ import { paraCampo } from './sumario-cantareira-regras';
  * Tietê–Pinheiros sobre Taiaçupeba (pedido da Sala em 18/12/2026), no modelo:
  *   "Às 06h10 do dia 17/12, foi constatado o início do vertimento da represa
  *    pelo vertedor livre, com vazão estimada de 0,49 m³/s. Às 07h do dia 18/12,
- *    a vazão vertida pela represa é de 1,63 m³/s."
+ *    a vazão vertida nesta represa é de 1,63 m³/s."
  *   "Os dados operacionais do dia anterior indicam vazão média afluente de
  *    26,15 m³/s e vazão de saída pela ETA de 14,13 m³/s. A transferência
  *    Jundiaí–Taiaçupeba permanece fechada."
@@ -39,33 +39,37 @@ function vazaoTexto(q: number): string {
   return q > 0 && q < 0.005 ? 'inferior a 0,01 m³/s' : `de ${num(q, 2)} m³/s`;
 }
 
-const SOLEIRA = `${num(VERTEDOR_TAIACUPEBA.soleira, 2)} m`;
+/** A represa nas frases do vertimento: nome, posto do SIBH (prefixo) e vertedor. */
+export type RepresaVertimento = { nome: string; prefixo: string; vertedor: Vertedor };
+export const REPRESA_TAIACUPEBA: RepresaVertimento = { nome: 'Taiaçupeba', prefixo: '1000019', vertedor: VERTEDOR_TAIACUPEBA };
+export const REPRESA_PARAITINGA: RepresaVertimento = { nome: 'Paraitinga', prefixo: '1000281', vertedor: VERTEDOR_PARAITINGA };
 
 /**
- * Só a vazão vertida na referência ("Às 07h do dia 18/12, a vazão vertida pela represa é de 1,63 m³/s."), quando
+ * Só a vazão vertida na referência ("Às 07h do dia 18/12, a vazão vertida nesta represa é de 1,63 m³/s."), quando
  * a represa está vertendo: a página a junta ao início constatado pela equipe de campo, quando a Sala o informa.
  */
 export function textoVazaoVertida(s: SituacaoVertimento): string | null {
-  return s.estado === 'vertendo' ? `Às ${quando(s.atual.t)}, a vazão vertida pela represa é ${vazaoTexto(s.atual.vazao)}.` : null;
+  return s.estado === 'vertendo' ? `Às ${quando(s.atual.t)}, a vazão vertida nesta represa é ${vazaoTexto(s.atual.vazao)}.` : null;
 }
 
-/** Vertimento de Taiaçupeba na referência: início (ou desde quando), vazão vertida agora, ou encerramento. */
-export function textoVertimento(s: SituacaoVertimento, ref: number): string {
+/** Vertimento da represa (padrão: Taiaçupeba) na referência: início (ou desde quando), vazão vertida agora, ou encerramento. */
+export function textoVertimento(s: SituacaoVertimento, ref: number, r: RepresaVertimento = REPRESA_TAIACUPEBA): string {
+  const SOLEIRA = `${num(r.vertedor.soleira, 2)} m`;
   switch (s.estado) {
     case 'sem-dado':
-      return `Sem leitura da cota da represa Taiaçupeba (posto 1000019 do SIBH) até as ${quando(ref)}: não é possível confirmar se há vertimento.`;
+      return `Sem leitura da cota da represa ${r.nome} (posto ${r.prefixo} do SIBH) até as ${quando(ref)}: não é possível confirmar se há vertimento.`;
     case 'vertendo': {
       const agora = textoVazaoVertida(s);
       if (s.desde === 'inicio')
-        return `Às ${quando(s.inicio.t)}, foi constatado o início do vertimento da represa Taiaçupeba pelo vertedor livre, com vazão estimada ${vazaoTexto(s.inicio.vazao)}. ${agora}`;
+        return `Às ${quando(s.inicio.t)}, foi constatado o início do vertimento da represa ${r.nome} pelo vertedor livre, com vazão estimada ${vazaoTexto(s.inicio.vazao)}. ${agora}`;
       if (s.desde === 'lacuna')
-        return `A represa Taiaçupeba verte pelo vertedor livre desde pelo menos as ${quando(s.inicio.t)} (sem leituras do posto 1000019 imediatamente antes). ${agora}`;
-      return `A represa Taiaçupeba verte pelo vertedor livre desde antes das ${quando(s.inicio.t)} (início anterior ao período consultado). ${agora}`;
+        return `A represa ${r.nome} verte pelo vertedor livre desde pelo menos as ${quando(s.inicio.t)} (sem leituras do posto ${r.prefixo} imediatamente antes). ${agora}`;
+      return `A represa ${r.nome} verte pelo vertedor livre desde antes das ${quando(s.inicio.t)} (início anterior ao período consultado). ${agora}`;
     }
     case 'sem-vertimento':
       return s.fim
-        ? `Às ${quando(s.fim.t)}, a cota da represa Taiaçupeba voltou à soleira do vertedor livre (${SOLEIRA}) ou abaixo dela, encerrando o vertimento. Às ${quando(s.atual.t)}, a cota é de ${num(s.atual.cota, 2)} m, sem vertimento.`
-        : `Às ${quando(s.atual.t)}, a represa Taiaçupeba registra cota de ${num(s.atual.cota, 2)} m, sem vertimento pelo vertedor livre (soleira em ${SOLEIRA}).`;
+        ? `Às ${quando(s.fim.t)}, a cota da represa ${r.nome} voltou à soleira do vertedor livre (${SOLEIRA}) ou abaixo dela, encerrando o vertimento. Às ${quando(s.atual.t)}, a cota é de ${num(s.atual.cota, 2)} m, sem vertimento.`
+        : `Às ${quando(s.atual.t)}, a represa ${r.nome} registra cota de ${num(s.atual.cota, 2)} m, sem vertimento pelo vertedor livre (soleira em ${SOLEIRA}).`;
   }
 }
 
@@ -114,13 +118,22 @@ export function textoOperacionais(op: OperacionaisTaiacupeba | null, dataRef: st
   const abertura = op.data === dataRef ? 'Os dados operacionais do dia anterior indicam' : `Os dados operacionais mais recentes da Sabesp (até as 07h do dia ${diaTexto(op.data)}) indicam`;
   const vazoes = partes.length ? `${abertura} ${partes.join(' e ')}.` : 'Sem dados de vazão afluente e de saída pela ETA de Taiaçupeba na Sabesp.';
   const t = op.transferencia;
+  // sem o dado da transferência, a frase sai do texto (pedido da Sala em 20/12/2026)
+  if (t === null) return vazoes;
   const transferencia =
-    t === null
-      ? 'Sem dado da transferência Jundiaí–Taiaçupeba na Sabesp.'
-      : t > 0
+    t > 0
         ? `A transferência Jundiaí–Taiaçupeba registrou vazão média de ${num(t, 2)} m³/s.`
         : op.transferenciaAntes === 0
           ? 'A transferência Jundiaí–Taiaçupeba permanece fechada.'
           : 'A transferência Jundiaí–Taiaçupeba está fechada.';
   return `${vazoes} ${transferencia}`;
+}
+
+/**
+ * Vertimento de Paraitinga no diagnóstico (pedido da Sala em 20/12/2026), pela cota instantânea do posto 1000281
+ * e a fórmula da planilha. Diferente de Taiaçupeba, sem vertimento (e sem encerramento recente) não há frase: null.
+ */
+export function textoVertimentoParaitinga(s: SituacaoVertimento, ref: number): string | null {
+  if (s.estado === 'sem-vertimento' && !s.fim) return null;
+  return textoVertimento(s, ref, REPRESA_PARAITINGA);
 }

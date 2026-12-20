@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diaTexto, horaTexto, operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento } from '../src/lib/boletins-sala/sumario-tiete-pinheiros-textos';
-import { leiturasCota, situacaoVertimento, vazaoVertidaTaiacupeba, type LeituraCota } from '../src/lib/hidrologia/vertimento-taiacupeba';
+import { diaTexto, horaTexto, operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, textoVertimentoParaitinga } from '../src/lib/boletins-sala/sumario-tiete-pinheiros-textos';
+import { leiturasCota, situacaoVertimento, vazaoVertida, vazaoVertidaTaiacupeba, VERTEDOR_PARAITINGA, type LeituraCota } from '../src/lib/hidrologia/vertimento-taiacupeba';
 import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
 
 const brt = (s: string) => Date.parse(`${s}:00-03:00`);
@@ -25,17 +25,25 @@ test('Qvert de Taiaçupeba: a fórmula da planilha (B11), zero na soleira e abai
   assert.equal(Math.round(vazaoVertidaTaiacupeba(747.42) * 100) / 100, 1.63);
 });
 
-test('leituras do posto 1000019: nível em cm → m, só o posto pedido, sem nulos, em ordem', () => {
+test('leituras do posto 1000019: nível em cm → m cortado em 2 casas, só o posto pedido, sem nulos, em ordem', () => {
   const med: Medicao[] = [
     ['33211', '2026/12/18 10:00', 74742, null],
     ['33211', '2026/12/18 09:50', 74741.8, null],
+    ['33211', '2026/12/18 09:30', 74741.59999999999, null], // 74741,6 com o erro de ponto flutuante do SIBH
     ['157', '2026/12/18 10:00', 74742, null], // o 1000934 (Sabesp): fora do cálculo
     ['33211', '2026/12/18 09:40', null, null],
   ];
   assert.deepEqual(leiturasCota(med), [
-    { t: brt('2026-12-18T06:50'), cota: 747.418 },
+    { t: brt('2026-12-18T06:30'), cota: 747.41 },
+    { t: brt('2026-12-18T06:50'), cota: 747.41 },
     { t: brt('2026-12-18T07:00'), cota: 747.42 },
   ]);
+});
+
+test('Paraitinga: 76887,9 cm (12h50 de 20/12) entra como 768,87 m, cortada, e dá 1,53 m³/s, como a planilha', () => {
+  const [l] = leiturasCota([['33190', '2026/12/20 15:50', 76887.90000000001, null]], 33190);
+  assert.equal(l!.cota, 768.87);
+  assert.equal(Math.round(vazaoVertida(l!.cota, VERTEDOR_PARAITINGA) * 100) / 100, 1.53);
 });
 
 test('vertimento: início constatado (primeira leitura acima da soleira depois de uma na soleira ou abaixo)', () => {
@@ -49,10 +57,10 @@ test('vertimento: início constatado (primeira leitura acima da soleira depois d
   assert.equal(
     textoVertimento(s, REF),
     'Às 17h do dia 16/12, foi constatado o início do vertimento da represa Taiaçupeba pelo vertedor livre, com vazão estimada inferior a 0,01 m³/s. ' +
-      'Às 07h do dia 18/12, a vazão vertida pela represa é de 1,63 m³/s.',
+      'Às 07h do dia 18/12, a vazão vertida nesta represa é de 1,63 m³/s.',
   );
   // só a vazão vertida: a página a junta ao início constatado pela equipe de campo
-  assert.equal(textoVazaoVertida(s), 'Às 07h do dia 18/12, a vazão vertida pela represa é de 1,63 m³/s.');
+  assert.equal(textoVazaoVertida(s), 'Às 07h do dia 18/12, a vazão vertida nesta represa é de 1,63 m³/s.');
 });
 
 test('vertimento: um mergulho na soleira reinicia o trecho (a condição da planilha, leitura a leitura)', () => {
@@ -140,8 +148,27 @@ test('transferência Jundiaí–Taiaçupeba: aberta, fechada agora, sem dado; na
   );
   assert.match(textoOperacionais({ ...base, transferencia: 0, transferenciaAntes: 10.58 }, '2026-12-18'), /A transferência Jundiaí–Taiaçupeba está fechada\.$/);
   assert.match(textoOperacionais({ ...base, transferencia: 0, transferenciaAntes: null }, '2026-12-18'), /está fechada\.$/);
-  assert.match(textoOperacionais({ ...base, transferencia: null }, '2026-12-18'), /Sem dado da transferência Jundiaí–Taiaçupeba na Sabesp\.$/);
-  assert.equal(textoOperacionais({ ...base, eta: null, transferencia: null }, '2026-12-18'), 'Sem dados de vazão afluente e de saída pela ETA de Taiaçupeba na Sabesp. Sem dado da transferência Jundiaí–Taiaçupeba na Sabesp.');
+  // sem o dado da transferência: a frase sai do texto (pedido da Sala em 20/12/2026)
+  assert.doesNotMatch(textoOperacionais({ ...base, transferencia: null }, '2026-12-18'), /transferência/);
+  assert.equal(textoOperacionais({ ...base, eta: null, transferencia: null }, '2026-12-18'), 'Sem dados de vazão afluente e de saída pela ETA de Taiaçupeba na Sabesp.');
   assert.equal(textoOperacionais(null, '2026-12-18'), 'Sem dados operacionais de Taiaçupeba na Sabesp.');
   assert.equal(operacionaisDe([], '2026-12-18'), null);
+});
+
+test('Paraitinga: a fórmula da planilha (N11) na cota instantânea do posto 1000281', () => {
+  // a planilha: NA 768,87 m → 1,53 m³/s
+  assert.equal(Math.round(vazaoVertida(768.87, VERTEDOR_PARAITINGA) * 100) / 100, 1.53);
+  assert.equal(vazaoVertida(768.73, VERTEDOR_PARAITINGA), 0);
+  // posto 1000281 às 07h de 20/12/2026: 768,874 m
+  const ref = brt('2026-12-20T07:00');
+  const ls = [...serie('2026-12-18T18:00', '2026-12-18T22:00', 768.7, 768.73), ...serie('2026-12-18T22:10', '2026-12-20T07:00', 768.735, 768.874)];
+  const s = situacaoVertimento(ls, ref, { vertedor: VERTEDOR_PARAITINGA });
+  assert.ok(s.estado === 'vertendo' && s.desde === 'inicio' && s.inicio.t === brt('2026-12-18T22:10'));
+  assert.equal(textoVazaoVertida(s), 'Às 07h do dia 20/12, a vazão vertida nesta represa é de 1,60 m³/s.');
+  assert.match(textoVertimentoParaitinga(s, ref)!, /^Às 22h10 do dia 18\/12, foi constatado o início do vertimento da represa Paraitinga pelo vertedor livre/);
+  // sem vertimento: Paraitinga fica fora do diagnóstico
+  const abaixo = situacaoVertimento(serie('2026-12-17T07:00', '2026-12-18T07:00', 768.6, 768.7), brt('2026-12-18T07:00'), { vertedor: VERTEDOR_PARAITINGA });
+  assert.equal(textoVertimentoParaitinga(abaixo, brt('2026-12-18T07:00')), null);
+  // sem leitura: avisa, não diz que não verte
+  assert.match(textoVertimentoParaitinga({ estado: 'sem-dado' }, ref)!, /^Sem leitura da cota da represa Paraitinga \(posto 1000281 do SIBH\)/);
 });
