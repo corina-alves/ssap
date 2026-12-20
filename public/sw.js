@@ -20,12 +20,21 @@ const CACHE = `${PREFIXO}v1`;
 // a cada atualização do site entram arquivos novos; os mais antigos saem acima disto
 const MAX_ARQUIVOS = 400;
 
+// No computador de desenvolvimento (next dev em localhost), os arquivos de /_next/static/ mudam a cada edição
+// com o mesmo endereço: guardados aqui, o navegador seguia com o JavaScript antigo (20/12/2026). Lá, este
+// service worker apaga o que guardou e se desliga sozinho, sem tocar em nenhuma requisição.
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(self.location.hostname);
+
 self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(
     (async () => {
-      for (const nome of await caches.keys()) if (nome.startsWith(PREFIXO) && nome !== CACHE) await caches.delete(nome);
+      for (const nome of await caches.keys()) if (nome.startsWith(PREFIXO) && (LOCAL || nome !== CACHE)) await caches.delete(nome);
+      if (LOCAL) {
+        await self.registration.unregister();
+        return;
+      }
       await self.clients.claim();
     })(),
   );
@@ -39,7 +48,7 @@ async function aparar(cache) {
 
 self.addEventListener('fetch', (evento) => {
   const pedido = evento.request;
-  if (pedido.method !== 'GET') return;
+  if (LOCAL || pedido.method !== 'GET') return;
   const url = new URL(pedido.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith('/_next/static/')) return;
 

@@ -138,6 +138,11 @@
   box-shadow: 0 2px 8px rgba(15, 30, 45, .12); color: var(--sc-texto); font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase;
 }
 button.sc-sit-em-selo { cursor: pointer; }
+/* data e hora editáveis no selo (diagrama do Tietê–Pinheiros) e o calendário ao lado */
+.sc-sit-em-texto { margin-left: -4px; padding: 0 2px; border-radius: 3px; outline: none; cursor: text; }
+.sc-sit-em-texto:hover, .sc-sit-em-texto:focus { background: #fff6cc; }
+.sc-sit-em-icone { border: 0; background: none; padding: 0 0 0 4px; cursor: pointer; line-height: 1; }
+.sc-sit-em-icone:disabled { opacity: .55; cursor: default; }
 button.sc-sit-em-selo:hover { border-color: var(--sc-azul); }
 .sc-sit-em-selo i { color: var(--sc-azul); font-size: 14px; }
 .sc-sit-em-janela {

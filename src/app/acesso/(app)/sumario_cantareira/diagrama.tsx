@@ -52,7 +52,20 @@ const dataHora = (ms: number) => {
  * "Ver situação em" dos diagramas do SIBH: escolher outra data e hora busca o
  * diagrama de novo nela (o resto do sumário fica).
  */
-function SituacaoEm({ instanteMs, rotulo, aoVer, ocupado }: { instanteMs: number | null; rotulo: string; aoVer?: (campo: string) => void; ocupado?: boolean }) {
+function SituacaoEm({
+  instanteMs,
+  rotulo,
+  aoVer,
+  ocupado,
+  aoEditarRotulo,
+}: {
+  instanteMs: number | null;
+  rotulo: string;
+  aoVer?: (campo: string) => void;
+  ocupado?: boolean;
+  /** Com ela, a data e a hora do selo são texto livre (editável na caixa); o calendário continua buscando outro horário. */
+  aoEditarRotulo?: (texto: string) => void;
+}) {
   const [aberto, setAberto] = useState(false);
   const [campo, setCampo] = useState(() => paraCampo(instanteMs ?? Date.now()));
   const caixa = useRef<HTMLDivElement>(null);
@@ -71,7 +84,33 @@ function SituacaoEm({ instanteMs, rotulo, aoVer, ocupado }: { instanteMs: number
   );
   return (
     <div className="sc-sit-em" ref={caixa}>
-      {aoVer ? (
+      {aoEditarRotulo ? (
+        <span className="sc-sit-em-selo">
+          <span>Situação em</span>
+          <span
+            key={rotulo}
+            className="sc-sit-em-texto"
+            contentEditable
+            suppressContentEditableWarning
+            spellCheck={false}
+            title="Clique para editar a data e a hora mostradas"
+            onBlur={(e) => aoEditarRotulo((e.currentTarget.textContent ?? '').trim())}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+          >
+            {rotulo}
+          </span>
+          {aoVer && (
+            <button type="button" className="sc-sit-em-icone sem-imprimir" onClick={() => setAberto((a) => !a)} aria-expanded={aberto} disabled={ocupado} title="Ver o diagrama em outra data e hora">
+              <i className="bi bi-calendar3" aria-hidden />
+            </button>
+          )}
+        </span>
+      ) : aoVer ? (
         <button type="button" className="sc-sit-em-selo" onClick={() => setAberto((a) => !a)} aria-expanded={aberto} disabled={ocupado} title="Ver o diagrama em outra data e hora">
           {selo}
         </button>
@@ -120,6 +159,8 @@ export function DiagramaSumario({
   instanteMs,
   aoVer,
   ocupado,
+  rotuloEditado,
+  aoEditarRotulo,
 }: {
   chave: 'cantareira' | 'piracicaba' | 'alto-tiete';
   data: string;
@@ -128,9 +169,12 @@ export function DiagramaSumario({
   instanteMs: number | null;
   aoVer?: (campo: string) => void;
   ocupado?: boolean;
+  /** Data e hora digitadas no selo (texto livre); sem ela, as do instante. */
+  rotuloEditado?: string | null;
+  aoEditarRotulo?: (texto: string) => void;
 }) {
   const [modo, setModo] = useState<Modo>('vazao');
-  const rotulo = instanteMs !== null ? dataHora(instanteMs) : data.split('-').reverse().join('/');
+  const rotulo = rotuloEditado || (instanteMs !== null ? dataHora(instanteMs) : data.split('-').reverse().join('/'));
   return (
     <div className="sc-unifilar">
       <div className="sc-unifilar-topo">
@@ -141,7 +185,7 @@ export function DiagramaSumario({
             </button>
           ))}
         </div>
-        <SituacaoEm key={instanteMs ?? data} instanteMs={instanteMs} rotulo={rotulo} aoVer={aoVer} ocupado={ocupado} />
+        <SituacaoEm key={instanteMs ?? data} instanteMs={instanteMs} rotulo={rotulo} aoVer={aoVer} ocupado={ocupado} aoEditarRotulo={aoEditarRotulo} />
       </div>
       <div className="sc-unifilar-desenho">
         <DesenhoUnifilar

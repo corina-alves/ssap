@@ -10,7 +10,14 @@ import { useEffect } from 'react';
  */
 export function RegistroServiceWorker() {
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production' || !('serviceWorker' in navigator)) return;
+    if (!('serviceWorker' in navigator)) return;
+    if (process.env.NODE_ENV !== 'production') {
+      // no next dev: tira o service worker que ficou de uma execução em produção no mesmo endereço (ele
+      // entregava o JavaScript antigo guardado, 20/12/2026) e o que ele guardou
+      navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+      if ('caches' in window) caches.keys().then((ns) => ns.filter((n) => n.startsWith('ssap-estaticos-')).forEach((n) => caches.delete(n))).catch(() => {});
+      return;
+    }
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   }, []);
   return null;

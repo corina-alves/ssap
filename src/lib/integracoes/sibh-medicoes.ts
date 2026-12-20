@@ -250,3 +250,30 @@ export async function ultimoEventoBarragens(ids: number[]): Promise<EventoBarrag
     };
   });
 }
+
+type EventoSibh = { eventable?: { id?: unknown; name?: unknown; prefix?: unknown } | null; start_date?: unknown; options?: { gates?: Record<string, { id?: unknown; status?: unknown }> } | null };
+
+/**
+ * Histórico das manobras de comportas das barragens `ids` (API v1 /events, sem login), em ordem de tempo.
+ * A API devolve os eventos de todas as barragens e postos (o filtro eventable_type não restringe): ficam só
+ * os de barragem (eventable com nome, sem prefixo de posto) com comportas. Sem cache: quem chama guarda.
+ */
+export async function eventosBarragens(ids: number[]): Promise<EventoBarragem[]> {
+  const j = await buscarJson(`${SIBH_API_V1}events?eventable_type=Dam`, { timeoutMs: 30_000 });
+  if (!Array.isArray(j)) throw new Error('resposta inesperada do SIBH (events)');
+  const quer = new Set(ids);
+  return (j as EventoSibh[])
+    .flatMap((e) => {
+      const b = e?.eventable;
+      if (!b || typeof b.id !== 'number' || !quer.has(b.id) || typeof b.name !== 'string' || b.prefix !== undefined || !e.options?.gates) return [];
+      return [
+        {
+          id: b.id,
+          inicio: typeof e.start_date === 'string' ? e.start_date : null,
+          comportas: Object.values(e.options.gates).map((g) => ({ id: String(g.id ?? ''), status: String(g.status) })),
+        },
+      ];
+    })
+    .filter((e) => e.inicio !== null && Number.isFinite(Date.parse(e.inicio)))
+    .sort((a, b) => Date.parse(a.inicio!) - Date.parse(b.inicio!));
+}

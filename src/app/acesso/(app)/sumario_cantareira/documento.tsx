@@ -351,7 +351,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                 <tr key={l.space}>
                   <Ed k={`res:${l.space}:nome`} tag="td" className="sc-esq" auto={l.nome} />
                   <Ed k={`res:${l.space}:cota`} tag="td" auto={vDia(l.cota)} />
-                  <Ed k={`res:${l.space}:volume`} tag="td" auto={vDia(l.volume, 1)} />
+                  <Ed k={`res:${l.space}:volume`} tag="td" auto={vDia(l.volume, 2)} />
                   <Ed k={`res:${l.space}:aflu`} tag="td" auto={vDia(l.afluencia)} />
                   {/* Atibainha: a defluência soma a vazão descarregada e a transferida pelo Túnel 5 (sem asterisco nem legenda, pedido da Sala em 20/12/2026) */}
                   <Ed k={`res:${l.space}:deflu`} tag="td" auto={vDia(l.defluencia)} />

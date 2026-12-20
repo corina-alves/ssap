@@ -4,7 +4,7 @@ import { MAPA_PLANILHA, volumeUtil } from '@/conteudo/sumario-automatico-tp';
 import { lembrar } from '../integracoes/cache';
 import { hojeSp, somarDias } from '../integracoes/comum';
 import { emaeSaisp, instanteDaPosicao, numeroPlanilha, slotsHorarios } from '../integracoes/emae-saisp';
-import { cotasAlerta, ultimoEventoBarragens, type EventoBarragem } from '../integracoes/sibh-medicoes';
+import { cotasAlerta, eventosBarragens, ultimoEventoBarragens, type EventoBarragem } from '../integracoes/sibh-medicoes';
 import { diaSp, horaSp, leiturasPostos } from './cantareira-operacao';
 import { chuvaPluviometros, type Valores } from './paraiba-do-sul';
 import { valoresDiagramaComSabesp } from './represas-sabesp';
@@ -143,12 +143,32 @@ export async function valoresEmaeEm(t: number): Promise<Valores> {
 }
 
 /**
- * Comportas no instante `t`: o último evento de cada barragem vale em `t` se a
- * manobra foi até `t` (não houve outra depois dela). Manobra depois de `t`, ou
- * sem data: sem valor ("sem informação"), porque o SIBH não publica o histórico.
+ * Comportas no instante `t`, pelo histórico de manobras do SIBH (/events): de cada
+ * barragem, a última manobra até `t`. Antes, só o último evento: com uma manobra
+ * depois da referência, as 6 comportas da Penha ficavam sem informação no diagrama
+ * do sumário (20/12/2026). Sem o histórico, volta ao último evento (vale se foi até `t`).
  */
 export async function valoresComportasEm(t: number): Promise<Valores> {
+  if (BARRAGENS.length) {
+    const l = await lembrar(SERVICO, 'comportas-historico', TTL_COMPORTAS_SEG, () => eventosBarragens(BARRAGENS), {
+      esperaMaxSeg: ESPERA_MAX_SEG,
+      validadeMaxSeg: 6 * 3600,
+    }).catch(() => null);
+    if (l?.valor?.length) return comportasNoInstante(l.valor, t);
+  }
   return comportasValendoEm(await valoresComportasHoje(hojeSp()), t);
+}
+
+/** Do histórico de manobras, a última de cada barragem até `t` → valores do diagrama. Barragem sem manobra até `t`: sem valor. */
+export function comportasNoInstante(eventos: EventoBarragem[], t: number): Valores {
+  const ultima = new Map<number, EventoBarragem>();
+  for (const e of eventos) {
+    const ti = e.inicio ? Date.parse(e.inicio) : NaN;
+    if (typeof e.id !== 'number' || !(ti <= t)) continue;
+    const atual = ultima.get(e.id);
+    if (!atual || Date.parse(atual.inicio!) <= ti) ultima.set(e.id, e);
+  }
+  return valoresComportas([...ultima.values()]);
 }
 
 /** Das comportas (último evento de cada barragem), as que valem em `t`: manobra com data e hora até `t`. */

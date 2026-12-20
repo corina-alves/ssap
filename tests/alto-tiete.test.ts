@@ -9,7 +9,7 @@ import { BARRAGEM_MOVEL, BARRAGEM_PENHA, MAPA_PLANILHA } from '../src/conteudo/s
 import { estadosComportas } from '../src/app/acesso/painel_interativo/simbolos-unifilar';
 import { noSentido, semVazao, type ValoresSsd } from '../src/app/acesso/painel_interativo/valores-ssd';
 import { variacaoNivel, type Leitura } from '../src/lib/hidrologia/cantareira-operacao';
-import { comportasValendoEm, filtrarAltoTiete, valoresComportas, valoresPlanilhaEmae } from '../src/lib/hidrologia/alto-tiete';
+import { comportasNoInstante, comportasValendoEm, filtrarAltoTiete, valoresComportas, valoresPlanilhaEmae } from '../src/lib/hidrologia/alto-tiete';
 import { tendenciaDe } from '../src/lib/hidrologia/situacao-rios';
 
 const d = DIAGRAMA_ALTO_TIETE;
@@ -225,6 +225,26 @@ test('comportas: status estranho, comporta fora do evento ou SIBH sem resposta =
     [null, false, null, null, null, null],
   );
   assert.ok(estadosComportas(penha, {}).every((g) => g.aberta === null));
+});
+
+test('comportas pelo histórico do SIBH: a última manobra de cada barragem até o instante (Penha, 16 e 20/12/2026)', () => {
+  const g = (...abertas: number[]) => [1, 2, 3, 4, 5, 6].map((i) => ({ id: String(i), status: String(abertas.includes(i)) }));
+  const eventos = [
+    { id: 1, inicio: '2026-12-16T20:10:44.382Z', comportas: g() }, // 17:10 de 16/12: todas fechadas
+    { id: 2, inicio: '2026-12-15T10:55:57.367Z', comportas: [{ id: 'F-1', status: 'true' }] },
+    { id: 1, inicio: '2026-12-20T15:08:27.484Z', comportas: g(1, 2) }, // 12:08 de 20/12
+    { id: 1, inicio: '2026-12-20T19:50:13.685Z', comportas: g(5, 6) }, // 16:50 de 20/12
+  ];
+  const em = (iso: string) => comportasNoInstante(eventos, Date.parse(iso));
+  // às 07h de 20/12 (antes das manobras do dia): vale a de 16/12, as 6 com informação
+  const manha = em('2026-12-20T07:00:00-03:00');
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => manha[chaveComporta(1, String(i))]?.valor), [0, 0, 0, 0, 0, 0]);
+  assert.equal(manha[chaveComporta(1, '1')]!.data, '2026-12-16');
+  assert.equal(manha[chaveComporta(2, 'F-1')]!.valor, 1);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => em('2026-12-20T13:00:00-03:00')[chaveComporta(1, String(i))]?.valor), [1, 1, 0, 0, 0, 0]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((i) => em('2026-12-20T17:00:00-03:00')[chaveComporta(1, String(i))]?.valor), [0, 0, 0, 0, 1, 1]);
+  // antes da primeira manobra conhecida: sem informação
+  assert.deepEqual(em('2026-12-14T00:00:00-03:00'), {});
 });
 
 test('comportas num instante passado: vale a manobra até ele; depois dele ou sem data, sem informação', () => {
