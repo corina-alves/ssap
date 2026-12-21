@@ -1,6 +1,7 @@
 import 'server-only';
 import { BACIA_ONS } from '@/conteudo/diagrama-paraiba';
 import { DIAGRAMA_PARAIBA_SUMARIO } from '@/conteudo/diagrama-paraiba-sumario';
+import { ehPostoSibh } from '@/conteudo/diagramas-unifilares';
 import { ESTRUTURAS, UGRHI_PARAIBA, type Secao } from '@/conteudo/sumario-paraiba';
 import { valoresPrincipais } from '../hidrologia/paraiba-do-sul';
 import { chuvaEstado, estacoesDaUgrhi } from '../hidrologia/situacao-rios';
@@ -19,10 +20,12 @@ import {
   linhaEstrutura,
   linhaPonto,
   ordenarPontos,
+  referenciasOperacionais,
   type DadosSumario,
   type DiagramaParaiba,
   type Estruturas,
   type Hidromet,
+  type LinhaPonto,
   type Pontos,
   type PostoParaiba,
 } from './sumario-paraiba-regras';
@@ -97,23 +100,27 @@ async function estruturas(ref: number): Promise<Estruturas> {
       : ons.desatualizado
         ? `${FONTE_ONS}: usada a última cópia guardada (o arquivo não pôde ser baixado agora).`
         : undefined;
-  return { ...coleta(FONTE_ONS, !!ons && !vazio, msg), data, linhas };
+  return { ...coleta(FONTE_ONS, !!ons && !vazio, msg), data, linhas, referencias: referenciasOperacionais(linhas) };
 }
 
 // ---------------------------------------------------------------- pontos acima das cotas de referência
 
+/** Postos do SIBH do diagrama simplificado (seção 4): entram na tabela em qualquer situação (pedido da Sala, 21/12). */
+const POSTOS_DO_DIAGRAMA = new Set(DIAGRAMA_PARAIBA_SUMARIO.nos.filter(ehPostoSibh).map((n) => n.sibh.id));
+
 async function pontos(ref: number): Promise<Pontos> {
   const cadastro = await estacoesDaUgrhi('flu', UGRHI_PARAIBA);
   if (!cadastro) throw new Error('cadastro de estações do SIBH indisponível');
-  // telemétricos transmitindo; só os que têm alguma cota entram na consulta das leituras
-  const candidatos: PostoParaiba[] = cadastro
-    .filter((e) => e.transmitindo)
-    .map((e) => ({ id: e.id, prefixo: e.prefixo, nome: e.nome, cidade: e.cidade, corpo: corpoHidrico(e.nome, e.cidade) }));
-  const cotas = await cotasAlerta(SERVICO, candidatos.map((p) => p.id).sort((a, b) => a - b), COTAS_SEG);
+  const posto = (e: (typeof cadastro)[number]): PostoParaiba => ({ id: e.id, prefixo: e.prefixo, nome: e.nome, cidade: e.cidade, corpo: corpoHidrico(e.nome, e.cidade) });
+  // telemétricos transmitindo; só os que têm alguma cota entram na contagem; os do diagrama entram sempre na consulta
+  const candidatos = cadastro.filter((e) => e.transmitindo).map(posto);
+  const doDiagrama = cadastro.filter((e) => POSTOS_DO_DIAGRAMA.has(e.id)).map(posto);
+  const todos = [...new Set([...candidatos, ...doDiagrama].map((p) => p.id))].sort((a, b) => a - b);
+  const cotas = await cotasAlerta(SERVICO, todos, COTAS_SEG);
   if (!cotas) throw new Error('cotas de referência do SIBH indisponíveis');
   const comCota = candidatos.filter((p) => Object.values(cotas[String(p.id)] ?? {}).some((v) => v !== null));
-  const ids = comCota.map((p) => p.id).sort((a, b) => a - b);
-  if (!ids.length) return { ...coleta(FONTE_PONTOS), linhas: [], comCota: 0, comLeitura: 0, semLeitura: [] };
+  const ids = [...new Set([...comCota, ...doDiagrama].map((p) => p.id))].sort((a, b) => a - b);
+  if (!ids.length) return { ...coleta(FONTE_PONTOS), linhas: [], tabela: [], comCota: 0, comLeitura: 0, normais: 0, semLeitura: [] };
   // 13 h: a leitura atual (de até 12 h antes da referência) e a de 1 h antes dela, para a tendência
   const chave = `pontos13h:${Math.floor(ref / 600_000)}:${ids.join(',')}`;
   const med = await medicoes(SERVICO, { [chave]: { ids, ini: ref - 13 * HORA, fim: ref, grupo: 'minute', ttlSeg: ttl(ref), timeoutMs: 40_000 } })
@@ -123,17 +130,25 @@ async function pontos(ref: number): Promise<Pontos> {
     return {
       ...coleta(FONTE_PONTOS, false, `${FONTE_SIBH}: leituras dos postos indisponíveis.`),
       linhas: [],
+      tabela: [],
       comCota: comCota.length,
       comLeitura: 0,
+      normais: 0,
       semLeitura: [],
     };
   }
   const linhas = comCota.map((p) => linhaPonto(p, med, cotas[String(p.id)] ?? null, ref));
+  // tabela: os acima das cotas e todos os do diagrama (normal, sem cota ou sem leitura também), sem repetir
+  const naTabela = new Map<number, LinhaPonto>();
+  for (const l of linhas.filter(acimaDaCota)) naTabela.set(l.id, l);
+  for (const p of doDiagrama) naTabela.set(p.id, linhas.find((l) => l.id === p.id) ?? linhaPonto(p, med, cotas[String(p.id)] ?? null, ref));
   return {
     ...coleta(FONTE_PONTOS),
     linhas: ordenarPontos(linhas.filter(acimaDaCota)),
+    tabela: ordenarPontos([...naTabela.values()]),
     comCota: comCota.length,
     comLeitura: linhas.filter((l) => l.nivel !== null).length,
+    normais: linhas.filter((l) => l.situacao === 'NORMAL').length,
     semLeitura: linhas.filter((l) => l.nivel === null).map((l) => l.prefixo),
   };
 }
@@ -175,9 +190,9 @@ export function coletarSecao(secao: Secao, ref: number): Promise<NonNullable<Dad
     case 'hidromet':
       return comPrazo(hidromet(ref), FONTE_HIDROMET, { chuva: [], previsao: [] }, REGISTRO);
     case 'estruturas':
-      return comPrazo(estruturas(ref), FONTE_ONS, { data: diaSp(ref), linhas: [] }, REGISTRO);
+      return comPrazo(estruturas(ref), FONTE_ONS, { data: diaSp(ref), linhas: [], referencias: referenciasOperacionais([]) }, REGISTRO);
     case 'pontos':
-      return comPrazo(pontos(ref), FONTE_PONTOS, { linhas: [], comCota: 0, comLeitura: 0, semLeitura: [] }, REGISTRO);
+      return comPrazo(pontos(ref), FONTE_PONTOS, { linhas: [], tabela: [], comCota: 0, comLeitura: 0, normais: 0, semLeitura: [] }, REGISTRO);
     case 'diagrama':
       return comPrazo(diagrama(ref), FONTE_DIAGRAMA, { data: diaSp(ref), instante: new Date(ref).toISOString(), valores: {} }, REGISTRO);
   }

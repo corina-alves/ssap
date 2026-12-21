@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { aplica, ESTRUTURAS, SECOES, ehSecao } from '../src/conteudo/sumario-paraiba';
 import { DIAGRAMA_PARAIBA, LOCAIS_ONS } from '../src/conteudo/diagrama-paraiba';
 import { DIAGRAMA_PARAIBA_SUMARIO } from '../src/conteudo/diagrama-paraiba-sumario';
-import { textosDiagnostico } from '../src/lib/boletins-sala/sumario-paraiba-textos';
-import type { DadosSumario, LinhaEstrutura, LinhaPonto } from '../src/lib/boletins-sala/sumario-paraiba-regras';
-import { acimaDaCota, chuvaPeriodo, corpoHidrico, linhaEstrutura, linhaPonto, ordenarPontos, type PostoChuva } from '../src/lib/boletins-sala/sumario-paraiba-regras';
+import { textoReferencias, textosDiagnostico } from '../src/lib/boletins-sala/sumario-paraiba-textos';
+import type { DadosSumario, Estruturas, LinhaEstrutura, LinhaPonto } from '../src/lib/boletins-sala/sumario-paraiba-regras';
+import { acimaDaCota, chuvaPeriodo, corpoHidrico, linhaEstrutura, linhaPonto, ordenarPontos, referenciasOperacionais, type PostoChuva } from '../src/lib/boletins-sala/sumario-paraiba-regras';
 import type { DiaOns } from '../src/lib/integracoes/ons';
 import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
 
@@ -159,6 +159,17 @@ test('pontos: ordem por estado (mais grave primeiro) e pela diferença', () => {
     ordenarPontos(ls).map((l) => l.prefixo),
     ['E', 'D', 'C', 'B'],
   );
+  // tabela com os postos do diagrama: normal depois da atenção (o mais perto da cota primeiro) e sem classificação por último
+  const todos = [
+    ...ls,
+    { ...base, prefixo: 'F', situacao: null, diferenca: null },
+    { ...base, prefixo: 'G', situacao: 'NORMAL' as const, diferenca: -1.2 },
+    { ...base, prefixo: 'H', situacao: 'NORMAL' as const, diferenca: -0.3 },
+  ];
+  assert.deepEqual(
+    ordenarPontos(todos).map((l) => l.prefixo),
+    ['E', 'D', 'C', 'B', 'H', 'G', 'F'],
+  );
 });
 
 test('diagrama simplificado: só ligações, estruturas e postos que existem no diagrama da bacia', () => {
@@ -184,6 +195,7 @@ const ponto = (prefixo: string, v: Partial<LinhaPonto>): LinhaPonto => ({
   id: 1, prefixo, nome: `Cidade (Rio X ${prefixo})`, cidade: 'Cidade', corpo: 'Rio X', nivel: 3, lidoEm: '2026-12-21T15:00:00.000Z', atrasado: false,
   situacao: 'ALERTA', cotaRef: { rotulo: 'alerta', valor: 2.9 }, diferenca: 0.1, variacao1h: 0, tendencia: 'estavel', ...v,
 });
+const comReferencias = (e: Omit<Estruturas, 'referencias'>): Estruturas => ({ ...e, referencias: referenciasOperacionais(e.linhas) });
 const completo = (): DadosSumario => ({
   hidromet: {
     ...ok,
@@ -193,7 +205,7 @@ const completo = (): DadosSumario => ({
     ],
     previsao: [{ horas: 24, media: 2.4, pontos: 12 }, { horas: 72, media: null, pontos: 0 }],
   },
-  estruturas: {
+  estruturas: comReferencias({
     ...ok,
     data: '2026-12-21',
     linhas: [
@@ -203,12 +215,14 @@ const completo = (): DadosSumario => ({
       estrutura('PBFUNI', 'Funil', 'usina_reservatorio', { volume: 67.71, variacao7d: -3.11, afluencia: 423.1, defluencia: 589 }),
       estrutura('PBSTAC', 'Santa Cecília', 'bombeamento', { volume: 90.98, afluencia: 742, defluencia: 611, transferida: null }),
     ],
-  },
+  }),
   pontos: {
     ...ok,
     linhas: [ponto('A1', { situacao: 'EMERGÊNCIA', tendencia: 'subida' }), ponto('B2', { tendencia: 'subida' }), ponto('C3', { tendencia: null, atrasado: true, lidoEm: '2026-12-21T12:00:00.000Z' })],
+    tabela: [],
     comCota: 29,
     comLeitura: 28,
+    normais: 25,
     semLeitura: ['2E-053'],
   },
   diagrama: { ...ok, data: '2026-12-21', instante: '2026-12-21T15:10:00.000Z', valores: { '44:3': null } },
@@ -241,7 +255,7 @@ test('diagnóstico: transposição parada só com 0 no SSD; seções não consul
   assert.doesNotMatch(vazio, /nenhum está|Nenhum dos|parada|fechad|normal/);
   // SIBH sem resposta: não diz que os pluviômetros estavam sem leitura
   d.hidromet = { ...ok, ok: false, chuva: [{ horas: 3, media: null, postos: 0, zeros: 0, semLeitura: null, maior: null }], previsao: [] };
-  d.pontos = { ...ok, ok: false, linhas: [], comCota: 0, comLeitura: 0, semLeitura: [] };
+  d.pontos = { ...ok, ok: false, linhas: [], tabela: [], comCota: 0, comLeitura: 0, normais: 0, semLeitura: [] };
   const t = textosDiagnostico(d, REF).situacao;
   assert.match(t, /não estava disponível no SIBH na coleta \(sem dado\)\. Previsão do tempo indisponível/);
   assert.match(t, /Sem dados dos postos fluviométricos do SIBH na coleta: não é possível dizer/);
@@ -250,9 +264,51 @@ test('diagnóstico: transposição parada só com 0 no SSD; seções não consul
 
 test('diagnóstico: sem nada acima das cotas e sem reservatório cheio, diz só sobre o que foi consultado', () => {
   const d = completo();
-  d.pontos = { ...ok, linhas: [], comCota: 29, comLeitura: 29, semLeitura: [] };
+  d.pontos = { ...ok, linhas: [], tabela: [], comCota: 29, comLeitura: 29, normais: 29, semLeitura: [] };
   d.estruturas!.linhas = d.estruturas!.linhas.map((l) => (l.ons === 'PBJAGU' ? { ...l, volume: 99.5 } : l));
   const t = textosDiagnostico(d, REF).situacao.split('\n');
   assert.match(t[3]!, /\(29 com leitura até a referência\), nenhum está acima das cotas de referência\.$/);
   assert.equal(t[4], 'Entre os postos com leitura, nenhum está em emergência ou extravasamento nem acima das cotas com nível em subida; nenhum dos reservatórios Paraibuna/Paraitinga, Jaguari e Funil está com 100% ou mais do volume útil.');
+});
+
+test('referências operacionais: valores do ONS ao lado da Resolução 1.382 (Guandu pela vazão bombeada; sem dado não vira zero)', () => {
+  const r = referenciasOperacionais([
+    estrutura('PBPARA', 'Paraibuna/Paraitinga', 'usina_reservatorio', { cota: 707.98, volume: 62.49, defluencia: 32 }),
+    estrutura('PBSTAB', 'Santa Branca', 'usina_reservatorio', { volume: 80.28, defluencia: 31 }),
+    estrutura('PBJAGU', 'Jaguari', 'usina_reservatorio', { volume: null, defluencia: 26 }),
+    estrutura('PBFUNI', 'Funil', 'usina_reservatorio', { volume: 67.71, defluencia: 589 }),
+    estrutura('PBSTAC', 'Santa Cecília', 'bombeamento', { volume: 90.98, defluencia: 611, transferida: 131 }),
+    estrutura('RLPPAS', 'Pereira Passos', 'fio', { defluencia: 201 }),
+  ]);
+  assert.deepEqual(
+    r.linhas.map((l) => [l.nome, l.minima, l.defluencia, l.vuMinimo1, l.volume, l.temVolume, l.faixa]),
+    [
+      ['Paraibuna', 10, 32, 80, 62.49, true, 1],
+      ['Santa Branca', 30, 31, 70, 80.28, true, 0],
+      ['Jaguari', 4, 26, 80, null, true, null],
+      ['Funil', 70, 589, 30, 67.71, true, 0],
+      ['Santa Cecília', 71, 611, null, 90.98, true, null],
+      ['Pereira Passos', 120, 201, null, null, false, null],
+      ['Bombeamento Guandu', 119, 131, null, null, false, null],
+    ],
+  );
+  assert.deepEqual(r.paraibuna, { cota: 707.98, minimo: 694.6, folga: 13.38 });
+  assert.equal(
+    textoReferencias(r, '2026-12-20'),
+    'Paraibuna: cota de 707,98 m (média de 20/12/2026), 13,38 m acima do mínimo operacional normal (694,60 m). Volume útil abaixo do mínimo de referência do 1º estágio: Paraibuna (62,49%; mínimo de 80%). Sem dado de volume útil para comparar com os estágios: Jaguari.',
+  );
+  // defluência média abaixo da mínima e volume abaixo do 2º estágio
+  const baixo = { ...r, linhas: r.linhas.map((l) => (l.nome === 'Funil' ? { ...l, defluencia: 65, volume: 25, faixa: 3 } : l.nome === 'Paraibuna' ? { ...l, volume: 30, faixa: 2 } : l)) };
+  assert.match(textoReferencias(baixo, null), /1º estágio: Paraibuna \(30,00%; mínimo de 80%, abaixo também do mínimo do 2º estágio\) e Funil \(25,00%; mínimo de 30%, abaixo também do mínimo do 3º estágio\)\. .*Defluência média do dia abaixo da vazão mínima da resolução: Funil \(65,0 m³\/s; mínima de 70 m³\/s\)\.$/);
+  // ONS fora: as referências ficam e os valores saem sem dado (null), nunca zero
+  const vazio = referenciasOperacionais([]);
+  assert.equal(vazio.linhas.length, 7);
+  assert.ok(vazio.linhas.every((l) => l.defluencia === null && l.volume === null && l.faixa === null));
+  // sem dado não é "não se aplica": o volume de quem tem volume útil sai como sem dado na tabela
+  assert.deepEqual(vazio.linhas.filter((l) => l.temVolume).map((l) => l.nome), ['Paraibuna', 'Santa Branca', 'Jaguari', 'Funil', 'Santa Cecília']);
+  assert.deepEqual(vazio.paraibuna, { cota: null, minimo: 694.6, folga: null });
+  assert.equal(
+    textoReferencias(vazio, null),
+    'Paraibuna: sem dado de cota no ONS para comparar com o nível mínimo operacional normal (694,60 m). Sem dado de volume útil para comparar com os estágios: Paraibuna, Santa Branca, Jaguari e Funil.',
+  );
 });

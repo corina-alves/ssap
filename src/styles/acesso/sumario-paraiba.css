@@ -8,13 +8,36 @@
 /* pontos: leitura mais de 1 h antes da referência */
 .sc-tabela td.sp-atrasado { color: #b45309; }
 
+/* referências operacionais (Resolução 1.382/2015): valor abaixo do mínimo em vermelho; o texto de Paraibuna logo abaixo */
+.sc-tabela td.sp-abaixo { color: #c62828; font-weight: 700; }
+.sp-ref-texto { margin: 4px 0 2px; font-size: 12.5px; }
+
+/* 3. pontos de monitoramento: cartões com a contagem por situação (como no Boletim do Vale do Paraíba), a cor da situação na borda de cima */
+.sp-cartoes { display: flex; gap: 8px; margin: 4px 0 10px; }
+.sp-cartao { flex: 1 1 0; min-width: 0; padding: 8px 4px 6px; text-align: center; background: #f1f6fa; border: 1px solid #d3e0e8; border-top: 3px solid var(--sc-titulo); border-radius: 4px; }
+.sp-cartao__num { font-size: 26px; font-weight: 900; line-height: 1.05; color: var(--sc-titulo); }
+.sp-cartao__rotulo { margin-top: 3px; font-size: 10.5px; font-weight: 800; letter-spacing: .3px; color: var(--sc-texto); }
+.sp-cartao.is-normal { border-top-color: #4caf50; } .sp-cartao.is-normal .sp-cartao__num { color: #2e7d32; }
+.sp-cartao.is-atencao { border-top-color: #f4b400; } .sp-cartao.is-atencao .sp-cartao__num { color: #a87800; }
+.sp-cartao.is-alerta { border-top-color: #ef8500; } .sp-cartao.is-alerta .sp-cartao__num { color: #d46f00; }
+.sp-cartao.is-emergencia { border-top-color: #8e44ad; } .sp-cartao.is-emergencia .sp-cartao__num { color: #8e44ad; }
+.sp-cartao.is-extravasamento { border-top-color: #f44336; } .sp-cartao.is-extravasamento .sp-cartao__num { color: #d32f2f; }
+.sp-cartao.is-sem { border-top-color: #9aa4b2; } .sp-cartao.is-sem .sp-cartao__num { color: var(--sc-fraco); }
+.sp-subtitulo { margin: 6px 0 4px; font-size: 13px; font-weight: 900; color: var(--sc-azul); }
+
 @media print {
+  .sp-cartoes { gap: 5px; margin: 2px 0 6px; break-inside: avoid; }
+  .sp-cartao { padding: 4px 2px 3px; }
+  .sp-cartao__num { font-size: 18px; }
+  .sp-cartao__rotulo { margin-top: 1px; font-size: 8px; }
+  .sp-subtitulo { margin: 4px 0 2px; font-size: 10px; break-after: avoid; }
+  .sp-ref-texto { margin: 2px 0 1px; font-size: 9.5px; }
   .sc-tabela--estruturas td { white-space: nowrap; }
   .sc-tabela--estruturas td.sp-tipo { white-space: normal; }
 }
 
-/* folha 3 (paisagem): o diagrama simplificado é largo e baixo (1840 × 450): no PDF, com a largura da folha e a altura
-   que a proporção der (o do Cantareira tem altura fixa), e o diagnóstico e as fontes logo abaixo */
+/* folha 3 (paisagem), só o diagrama: o simplificado é largo e baixo (1960 × 470): no PDF, com a largura da folha e a altura
+   que a proporção der (o do Cantareira tem altura fixa) */
 @media print {
   .sp-folha-diagrama .sc-unifilar .un-svg { height: auto; }
 }

@@ -228,6 +228,8 @@ export function Reservatorio({
   const extra = modo === 'volume' ? texto(valores, n.space, VD.volumeHm3, data) : modo === 'nivel' ? texto(valores, n.space, VD.nivel, data) : null;
   // variação do volume útil no dia: embaixo da bacia (acima dela quando o nome fica embaixo)
   const yDif = lado === 'abaixo' ? -34 : extra ? 58 : 38;
+  // afluência e defluência junto do símbolo (opção do diagrama, só no modo Vazão): por padrão embaixo da bacia, sob a variação do dia
+  const vz = n.vazoes && modo === 'vazao' ? { x: n.vazoes.dx ?? cxVol, y: n.vazoes.dy ?? (lado === 'abaixo' ? 84 : yDif + 20), anc: n.vazoes.ancora ?? 'middle' } : null;
   const fmtDif = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const dica = [
     `${n.nome} — volume útil ${texto(valores, n.space, VD.volumePct, data)}`,
@@ -309,6 +311,20 @@ Dado de ${dataBr(diaDado)}` : '');
         <Escalado x={cxVol} y={yDif < 0 ? -28 : 20}>
           <text x={cxVol} y={yDif} textAnchor="middle" fill={dif > 0 ? COR.sobe : dif < 0 ? COR.desce : COR.fraco} fontSize={12} fontWeight={800} className="un-sombra">
             {`${dif > 0 ? '▲' : dif < 0 ? '▼' : '▬'} ${fmtDif(dif)} p.p.`}
+          </text>
+        </Escalado>
+      )}
+      {vz && (
+        <Escalado x={vz.x} y={vz.y}>
+          <text x={vz.x} y={vz.y} textAnchor={vz.anc} fill={COR.valor} fontSize={13} fontWeight={800} className="un-sombra">
+            <tspan fill={COR.fraco} fontWeight={700}>
+              Afluência{' '}
+            </tspan>
+            {texto(valores, n.space, VD.afluente, data)}
+            <tspan x={vz.x} dy={16} fill={COR.fraco} fontWeight={700}>
+              Defluência{' '}
+            </tspan>
+            <tspan>{texto(valores, n.space, VD.defluente, data)}</tspan>
           </text>
         </Escalado>
       )}

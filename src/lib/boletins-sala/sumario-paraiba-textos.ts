@@ -1,7 +1,7 @@
 import { DIAS_VARIACAO, localDoPosto } from '@/conteudo/sumario-paraiba';
 import { juntar, juntarItens, nf, quandoTexto, sinal } from './sumario-cantareira-textos';
 // só tipos: as regras levam o acesso ao banco (sumario-automatico-tp), e este texto roda no navegador
-import type { DadosSumario, LinhaEstrutura, LinhaPonto, Situacao } from './sumario-paraiba-regras';
+import type { DadosSumario, LinhaEstrutura, LinhaPonto, Referencias, Situacao } from './sumario-paraiba-regras';
 
 /**
  * Diagnóstico executivo do Sumário Executivo do Rio Paraíba do Sul (item 7 do
@@ -14,8 +14,8 @@ import type { DadosSumario, LinhaEstrutura, LinhaPonto, Situacao } from './sumar
  *   4. pontos acima das cotas de referência (SIBH), com a tendência;
  *   5. o que pede atenção operacional: posto em emergência ou extravasamento,
  *      posto acima das cotas com nível em subida e reservatório com 100% ou mais
- *      do volume útil (fatos dos dados, sem limite operacional presumido: a
- *      Resolução 1.382/2015 ficou para depois);
+ *      do volume útil (fatos dos dados, sem limite operacional presumido; a
+ *      Resolução 1.382/2015 tem tabela e texto próprios: textoReferencias);
  *   6. o fecho.
  * Os reservatórios do texto são os da tabela "Usinas com reservatórios"
  * (Paraibuna/Paraitinga, Santa Branca, Jaguari e Funil), os do diagrama. O que
@@ -250,4 +250,43 @@ export function textosDiagnostico(d: DadosSumario, referenciaMs: number): { situ
       .filter(Boolean)
       .join('\n'),
   };
+}
+
+const ESTAGIO = ['', '1º', '2º', '3º'];
+
+/**
+ * Texto abaixo da tabela de referências operacionais (Resolução Conjunta nº
+ * 1.382/2015): a cota de Paraibuna e o nível mínimo operacional normal (Art. 2º),
+ * o volume útil abaixo do mínimo do 1º estágio (Art. 1º, V) e a defluência média
+ * do dia abaixo da vazão mínima (Art. 1º, I). Sem dado não vira atendimento nem
+ * descumprimento: sai como sem dado. `diaParaibuna`: dia do dado do ONS (AAAA-MM-DD).
+ */
+export function textoReferencias(r: Referencias | undefined, diaParaibuna: string | null): string {
+  if (!r) return '';
+  const p = r.paraibuna;
+  const quando = diaParaibuna ? ` (média de ${diaParaibuna.split('-').reverse().join('/')})` : '';
+  const frases = [
+    p.cota === null || p.folga === null
+      ? `Paraibuna: sem dado de cota no ONS para comparar com o nível mínimo operacional normal (${nf(p.minimo, 2)} m).`
+      : `Paraibuna: cota de ${nf(p.cota, 2)} m${quando}, ${p.folga === 0 ? 'no' : `${nf(Math.abs(p.folga), 2)} m ${p.folga > 0 ? 'acima do' : 'abaixo do'}`} mínimo operacional normal (${nf(p.minimo, 2)} m).`,
+  ];
+  const comEstagio = r.linhas.filter((l) => l.vuMinimo1 !== null);
+  const abaixo = comEstagio.filter((l) => l.volume !== null && (l.faixa ?? 0) > 0);
+  const comVolume = comEstagio.filter((l) => l.volume !== null).map((l) => l.nome);
+  const semVolume = comEstagio.filter((l) => l.volume === null).map((l) => l.nome);
+  if (abaixo.length) {
+    const item = (l: (typeof abaixo)[number]) =>
+      `${l.nome} (${nf(l.volume!, 2)}%; mínimo de ${l.vuMinimo1}%${l.faixa! > 1 ? `, abaixo também do mínimo do ${ESTAGIO[l.faixa!]} estágio` : ''})`;
+    frases.push(`Volume útil abaixo do mínimo de referência do 1º estágio: ${juntar(abaixo.map(item))}.`);
+  } else if (comVolume.length) {
+    frases.push(`${juntar(comVolume)} com volume útil no mínimo do 1º estágio ou acima.`);
+  }
+  if (semVolume.length) frases.push(`Sem dado de volume útil para comparar com os estágios: ${juntar(semVolume)}.`);
+  const vazaoAbaixo = r.linhas.filter((l) => l.defluencia !== null && l.defluencia < l.minima);
+  if (vazaoAbaixo.length) {
+    frases.push(
+      `Defluência média do dia abaixo da vazão mínima da resolução: ${juntar(vazaoAbaixo.map((l) => `${l.nome} (${nf(l.defluencia!, 1)} m³/s; mínima de ${l.minima} m³/s)`))}.`,
+    );
+  }
+  return frases.join(' ');
 }

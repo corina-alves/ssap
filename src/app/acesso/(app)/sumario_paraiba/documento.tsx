@@ -21,8 +21,8 @@ import {
 } from '@/components/acesso/sumario-documento';
 import { DiagramaSumario } from '@/app/acesso/(app)/sumario_cantareira/diagrama';
 import { aplica, DIAS_VARIACAO, ESQUEMA_IMAGEM, ESTRUTURAS, localDoPosto, TIPOS_ESTRUTURA, type ColunaEstrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
-import type { ChuvaPeriodo, DadosSumario, LinhaEstrutura, LinhaPonto, PrevisaoPeriodo } from '@/lib/boletins-sala/sumario-paraiba-regras';
-import { textosDiagnostico } from '@/lib/boletins-sala/sumario-paraiba-textos';
+import type { ChuvaPeriodo, DadosSumario, LinhaEstrutura, LinhaPonto, PrevisaoPeriodo, Situacao } from '@/lib/boletins-sala/sumario-paraiba-regras';
+import { textoReferencias, textosDiagnostico } from '@/lib/boletins-sala/sumario-paraiba-textos';
 
 /**
  * O documento do Sumário Executivo do Rio Paraíba do Sul, no visual dos
@@ -96,6 +96,9 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
     .sort()
     .at(-1);
   const santaCecilia = linhas.find((l) => l.ons === 'PBSTAC');
+  // referências operacionais (Resolução 1.382/2015): os mesmos valores do ONS da seção 2
+  const referencias = estruturas?.referencias;
+  const textoRef = textoReferencias(referencias, linhas.find((l) => l.ons === 'PBPARA')?.dia ?? null);
 
   /** Célula de valor: "—" quando a coluna não se aplica ao tipo; "s/d" quando se aplica e o ONS não informou; o dia entre parênteses quando é de antes do cabeçalho. */
   const valor = (l: LinhaEstrutura, coluna: ColunaEstrutura, casas: number) => {
@@ -107,6 +110,26 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   };
 
   const linhasPontos: LinhaPonto[] = pontos?.linhas ?? [];
+  /** tabela da seção 3: todos os postos do diagrama (seção 4), em qualquer situação, e os demais acima das cotas */
+  const linhasTabela: LinhaPonto[] = pontos?.tabela ?? [];
+  /**
+   * Cartões da seção 3: monitorados = postos com cota e com leitura até a referência, e quantos estão em cada
+   * situação (somam os monitorados). Posto sem leitura não conta como normal: tem cartão à parte quando há.
+   * Seção ainda não buscada: vazio; SIBH sem resposta: "s/d" (nunca zero).
+   */
+  const numPontos = (n: number | undefined) => (!pontos ? '' : pontos.ok && n !== undefined ? String(n) : SEM);
+  const conta = (s: Situacao) => linhasPontos.filter((p) => p.situacao === s).length;
+  const cartoesPontos = [
+    { k: 'total', rotulo: 'MONITORADOS', n: numPontos(pontos?.comLeitura), titulo: pontos ? `${pontos.comCota} postos com cota de referência no SIBH, ${pontos.comLeitura} com leitura até a referência` : undefined },
+    { k: 'normal', rotulo: 'NORMAL', n: numPontos(pontos?.normais), titulo: 'Com leitura e abaixo da cota de atenção' },
+    { k: 'atencao', rotulo: 'ATENÇÃO', n: numPontos(conta('ATENÇÃO')) },
+    { k: 'alerta', rotulo: 'ALERTA', n: numPontos(conta('ALERTA')) },
+    { k: 'emergencia', rotulo: 'EMERGÊNCIA', n: numPontos(conta('EMERGÊNCIA')) },
+    { k: 'extravasamento', rotulo: 'EXTRAVAS.', n: numPontos(conta('EXTRAVASAMENTO')), titulo: 'Extravasamento' },
+    ...(pontos?.ok && pontos.semLeitura.length
+      ? [{ k: 'sem', rotulo: 'SEM LEITURA', n: String(pontos.semLeitura.length), titulo: `Sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')}` }]
+      : []),
+  ];
   const diag = textosDiagnostico(dados, referenciaMs);
 
   // transposição Jaguari → Atibainha (SSD 44): sem dado não é "parada" (o traço apagado do desenho só quer dizer que não há vazão informada)
@@ -118,12 +141,12 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
       : transposicao.valor > 0
         ? `transposição Jaguari → Atibainha com ${fmt(transposicao.valor, 2)} m³/s (SSD, média de ${diaBr(transposicao.data)})`
         : `transposição Jaguari → Atibainha parada (0 m³/s no SSD em ${diaBr(transposicao.data)})`;
-  const legendaDiagrama = `Diagrama unifilar simplificado (sentido do escoamento pelas setas)${diagrama ? ` na situação de ${dataHoraBr(Date.parse(diagrama.instante))}` : ''}: reservatórios e usinas pelo ONS, médias diárias (* dado do dia anterior: o ONS publica até ontem; Paraibuna/Paraitinga é um reservatório só no ONS; ▲▼ sob a represa: variação do volume útil em relação ao dia anterior, em p.p., e a de ${DIAS_VARIACAO} dias está na tabela); ${textoTransposicao || 'transposição Jaguari → Atibainha pelo SSD'}; postos do SIBH com a última leitura de até 12 h antes (no modo Vazão, a vazão do posto que a mede; nos outros, o nível) e a cor do estado pelas cotas de referência (posto sem cota fica sem cor, o que não quer dizer normal). "—": sem dado. O Complexo de Lajes e o trecho fluminense não entram no desenho: a água bombeada em Santa Cecília segue para o Rio Piraí (Santana) e o Guandu.`;
+  const legendaDiagrama = `Diagrama unifilar simplificado (sentido do escoamento pelas setas)${diagrama ? ` na situação de ${dataHoraBr(Date.parse(diagrama.instante))}` : ''}: reservatórios e usinas pelo ONS, médias diárias, com a afluência e a defluência junto de cada estrutura (* dado do dia anterior: o ONS publica até ontem; Paraibuna/Paraitinga é um reservatório só no ONS; ▲▼ sob a represa: variação do volume útil em relação ao dia anterior, em p.p., e a de ${DIAS_VARIACAO} dias está na tabela); ${textoTransposicao || 'transposição Jaguari → Atibainha pelo SSD'}; postos do SIBH com a última leitura de até 12 h antes (no modo Vazão, a vazão do posto que a mede; nos outros, o nível) e a cor do estado pelas cotas de referência (posto sem cota fica sem cor, o que não quer dizer normal). "—": sem dado. O Complexo de Lajes e o trecho fluminense não entram no desenho: a água bombeada em Santa Cecília segue para o Rio Piraí (Santana) e o Guandu.`;
 
   return (
     <Edicao.Provider value={{ edicoes, editavel }}>
       <div className="sc-documento">
-        {/* ------------------------------------------------------------ página 1 */}
+        {/* ------------------------------------------------------------ página 1: esquema, chuva e estruturas */}
         <section className="sc-page">
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" />
 
@@ -141,7 +164,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             )
           )}
 
-          <TituloSecao k="titulo.hidromet" texto="CONDIÇÕES HIDROLÓGICAS — UGRHI 02" secao="hidromet" acoes={acoes} />
+          <TituloSecao k="titulo.hidromet" texto="1. PREVISÃO E CHUVA ACUMULADA" secao="hidromet" acoes={acoes} />
           <Buscando ativo={buscando('hidromet')} />
           {/* como a do Sumário Executivo de Cheias do Tietê–Pinheiros: uma linha, observada em 3 h e 24 h e prevista em 24 h */}
           <table className="sc-tabela sp-tabela-chuva">
@@ -168,12 +191,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           />
           {!buscando('hidromet') && <Aviso k="hidromet.aviso" mensagem={hidromet?.mensagem} coletada={!!hidromet} />}
           <Observacao k="obs:hidromet" />
-        </section>
 
-        {/* ------------------------------------------------------------ página 2 */}
-        <section className="sc-page">
-          <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
-          <TituloSecao k="titulo.estruturas" texto="SITUAÇÃO DOS RESERVATÓRIOS E USINAS" secao="estruturas" acoes={acoes} />
+          <TituloSecao k="titulo.estruturas" texto="2. SITUAÇÃO DAS ESTRUTURAS" secao="estruturas" acoes={acoes} />
           <Buscando ativo={buscando('estruturas')} />
           <table className="sc-tabela sc-tabela--estruturas">
             <thead>
@@ -258,9 +277,73 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           />
           {!buscando('estruturas') && <Aviso k="estruturas.aviso" mensagem={estruturas?.mensagem} coletada={!!estruturas} />}
           <Observacao k="obs:estruturas" />
+        </section>
 
-          <TituloSecao k="titulo.pontos" texto="PONTOS ACIMA DAS COTAS DE REFERÊNCIA" secao="pontos" acoes={acoes} />
+        {/* ------------------------------------------------------------ página 2: os pontos de monitoramento */}
+        <section className="sc-page">
+          <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
+
+          {/* referências operacionais: logo depois da seção 2 (a folha 1 fica cheia com ela), no modelo da Sala */}
+          <TituloSecao k="titulo.referencias" texto="REFERÊNCIAS OPERACIONAIS - RESOLUÇÃO CONJUNTA Nº 1.382/2015" acoes={acoes} />
+          <Buscando ativo={buscando('estruturas')} />
+          <table className="sc-tabela sp-tabela-referencias">
+            <thead>
+              <tr>
+                <th>Estrutura</th>
+                <th>Vazão mínima (m³/s)</th>
+                <th>Defluência média (m³/s)</th>
+                <th>VU mín. 1º estágio (%)</th>
+                <th>VU atual (%)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(referencias?.linhas ?? []).map((r) => {
+                const k = `ref:${r.nome}`;
+                const vazaoAbaixo = r.defluencia !== null && r.defluencia < r.minima;
+                const volumeAbaixo = r.volume !== null && (r.faixa ?? 0) > 0;
+                return (
+                  <tr key={k}>
+                    <Ed k={`${k}:nome`} tag="td" className="sc-esq" auto={r.nome} />
+                    <Ed k={`${k}:minima`} tag="td" auto={String(r.minima)} titulo={`Vazão mínima ${r.tipoMinima}`} />
+                    <Ed
+                      k={`${k}:defluencia`}
+                      tag="td"
+                      className={vazaoAbaixo ? 'sp-abaixo' : undefined}
+                      auto={r.defluencia === null ? SEM : fmt(r.defluencia, 1)}
+                      titulo={r.nome === 'Bombeamento Guandu' ? 'Vazão bombeada em Santa Cecília para o Guandu (média do dia no ONS)' : vazaoAbaixo ? 'Média do dia abaixo da vazão mínima' : undefined}
+                    />
+                    <Ed k={`${k}:vumin`} tag="td" auto={r.vuMinimo1 === null ? '—' : String(r.vuMinimo1)} />
+                    <Ed
+                      k={`${k}:vu`}
+                      tag="td"
+                      className={volumeAbaixo ? 'sp-abaixo' : undefined}
+                      auto={!r.temVolume ? '—' : r.volume === null ? SEM : fmt(r.volume, 2)}
+                      titulo={volumeAbaixo ? 'Abaixo do mínimo do 1º estágio' : undefined}
+                    />
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {textoRef && <Ed k="ref.texto" tag="p" className="sp-ref-texto" auto={textoRef} />}
+          <Ed
+            k="ref.fonte"
+            tag="p"
+            className="sc-nota"
+            auto={`As vazões mínimas da resolução são instantâneas, exceto o bombeamento para o Guandu (média diária); as defluências do ONS são médias diárias${dataOns ? ` (dado de ${diaBr(dataOns)})` : ''} e não comprovam atendimento instantâneo. Valores do ONS, os mesmos da seção 2; VU: volume útil; "—": não se aplica; "${SEM}": sem dado. Fonte: Resolução Conjunta ANA/DAEE/IGAM/INEA nº 1.382/2015 (Art. 1º, I e V, e Art. 2º).`}
+          />
+
+          <TituloSecao k="titulo.pontos" texto="3. SITUAÇÃO DOS PONTOS DE MONITORAMENTO" secao="pontos" acoes={acoes} />
           <Buscando ativo={buscando('pontos')} />
+          <div className="sp-cartoes" aria-label="Pontos de monitoramento por situação">
+            {cartoesPontos.map((c) => (
+              <div key={c.k} className={`sp-cartao is-${c.k}`} title={c.titulo}>
+                <Ed k={`pontos.cartao:${c.k}`} tag="div" className="sp-cartao__num" auto={c.n} />
+                <Ed k={`pontos.cartao:${c.k}:rotulo`} tag="div" className="sp-cartao__rotulo" auto={c.rotulo} />
+              </div>
+            ))}
+          </div>
+          <Ed k="pontos.subtitulo" tag="p" className="sp-subtitulo" auto="PONTOS DO DIAGRAMA UNIFILAR E DEMAIS ACIMA DAS COTAS DE REFERÊNCIA" />
           <table className="sc-tabela sc-tabela--postos">
             <thead>
               <tr>
@@ -288,12 +371,13 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               </tr>
             </thead>
             <tbody>
-              {linhasPontos.map((p) => {
+              {linhasTabela.map((p) => {
                 const k = `ponto:${p.id}`;
-                const estado = p.situacao ? SITUACAO[p.situacao]! : SEM;
+                // sem classificação não é normal: sem leitura sai como sem dado; com leitura e sem cota no SIBH, "sem cota"
+                const estado = p.situacao ? SITUACAO[p.situacao]! : p.nivel === null ? SEM : 'sem cota';
                 const efetivo = edicoes[`${k}:estado`] ?? estado;
                 return (
-                  <tr key={k} className="is-critico">
+                  <tr key={k} className={p.situacao && p.situacao !== 'NORMAL' ? 'is-critico' : undefined}>
                     <Ed k={`${k}:municipio`} tag="td" className="sc-esq" auto={p.cidade} />
                     <td className="sc-esq sc-posto">
                       <Ed k={`${k}:posto`} auto={localDoPosto(p.nome)} />
@@ -320,7 +404,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                   </tr>
                 );
               })}
-              {pontos && !linhasPontos.length && pontos.ok && (
+              {pontos && !linhasTabela.length && pontos.ok && (
                 <tr>
                   <Ed
                     k="pontos.nenhum"
@@ -336,24 +420,29 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="pontos.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Postos fluviométricos telemétricos da UGRHI 02 no SIBH — SP Águas com cotas de referência (atenção, alerta, emergência e extravasamento; as mesmas do Chuva Agora)${pontos ? `: ${pontos.comCota} postos, ${pontos.comLeitura} com leitura${pontos.semLeitura.length ? ` (sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')})` : ''}` : ''}. Nível: última leitura até a referência (de até 12 h antes); diferença: nível menos a cota do estado atual; tendência: variação do nível na última hora. Corpo hídrico: pelo nome do posto no SIBH ("—": não identificado).`}
+            auto={`Postos fluviométricos telemétricos da UGRHI 02 no SIBH — SP Águas com cotas de referência (atenção, alerta, emergência e extravasamento; as mesmas do Chuva Agora)${pontos ? `: ${pontos.comCota} postos, ${pontos.comLeitura} com leitura${pontos.semLeitura.length ? ` (sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')})` : ''}` : ''}. Na tabela: todos os postos do diagrama unifilar (seção 4), em qualquer situação, e os demais acima das cotas, na ordem extravasamento, emergência, alerta, atenção e normal; por último os sem classificação ("sem cota" no SIBH ou "${SEM}": sem leitura), que não quer dizer normal. Nível: última leitura até a referência (de até 12 h antes); diferença: nível menos a cota do estado atual (no normal, a próxima cota: o quanto falta para ela); tendência: variação do nível na última hora. Corpo hídrico: pelo nome do posto no SIBH ("—": não identificado).`}
           />
           {!buscando('pontos') && <Aviso k="pontos.aviso" mensagem={pontos?.mensagem} coletada={!!pontos} />}
           <Observacao k="obs:pontos" />
         </section>
 
-        {/* ------------------------------------------------------------ página 3, em paisagem: diagrama, diagnóstico e fontes */}
+        {/* ------------------------------------------------------------ página 3, em paisagem: só o diagrama */}
         <section className="sc-page sc-page--paisagem sp-folha-diagrama">
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
-          <TituloSecao k="titulo.diagrama" texto="DIAGRAMA UNIFILAR SIMPLIFICADO — TRECHO PAULISTA, FUNIL E SANTA CECÍLIA" secao="diagrama" acoes={acoes} />
+          <TituloSecao k="titulo.diagrama" texto="4. DIAGRAMA UNIFILAR SIMPLIFICADO — TRECHO PAULISTA, FUNIL E SANTA CECÍLIA" secao="diagrama" acoes={acoes} />
           <Buscando ativo={buscando('diagrama')} />
           {diagrama && (
             <DiagramaSumario chave="paraiba" data={diagrama.data} valores={diagrama.valores} instanteMs={Date.parse(diagrama.instante)} ocupado={acoes.ocupado} />
           )}
           <Ed k="diagrama.legenda" tag="p" className="sc-nota" auto={legendaDiagrama} />
           {!buscando('diagrama') && <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />}
+        </section>
+
+        {/* ------------------------------------------------------------ página 4, em retrato: diagnóstico e fontes */}
+        <section className="sc-page">
+          <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
           <div className="sc-bloco-final">
-            <TituloSecao k="titulo.diagnostico" texto="DIAGNÓSTICO EXECUTIVO" acoes={acoes} />
+            <TituloSecao k="titulo.diagnostico" texto="5. DIAGNÓSTICO EXECUTIVO" acoes={acoes} />
             <div className="sc-diagnostico">
               <Ed k="diag.situacao.rotulo" tag="p" className="sc-diag-rotulo" auto="SITUAÇÃO ATUAL:" />
               <Ed k="diag:situacao" tag="div" className="sc-diag-texto" auto={diag.situacao} dica="Texto objetivo sobre a chuva, os reservatórios e usinas, os pontos acima das cotas e o que pede atenção." />

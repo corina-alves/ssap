@@ -130,6 +130,11 @@ export type No =
       semChuva?: boolean;
       /** barragem à direita (rio correndo da esquerda para a direita) */
       espelhar?: boolean;
+      /**
+       * afluência e defluência (médias do dia) escritas junto do símbolo, no modo Vazão (o do Sumário Executivo do
+       * Rio Paraíba do Sul): onde fica a primeira linha em relação ao símbolo; padrão: embaixo da bacia, sob a variação do dia
+       */
+      vazoes?: { dx?: number; dy?: number; ancora?: Ancora };
     })
   | (Base & {
       /** `barragem`: barragem com comportas; `elevatoria`: usina elevatória (bombeia nos dois sentidos) */

@@ -51,26 +51,27 @@ export const DIAGRAMA_PARAIBA_SUMARIO: Diagrama = {
   ligacoes: [
     // formadores: Paraitinga e Paraibuna chegam ao reservatório Paraibuna/Paraitinga
     { tipo: 'rio', pontos: [[30, 110], [110, 110], [110, Y - 12], [160, Y - 12]], setas: [0.55], rotulo: { texto: 'Rio Paraitinga', x: 120, y: 158, ancora: 'start' } },
-    { tipo: 'rio', pontos: [[30, 380], [110, 380], [110, Y + 12], [160, Y + 12]], setas: [0.55], rotulo: { texto: 'Rio Paraibuna', x: 120, y: 340, ancora: 'start' } },
-    { tipo: 'rio', pontos: [[312, Y], [420, Y]], valor: { space: 9001, v: deflu, x: 366, y: Y - 12 }, rotulo: { texto: 'Rio Paraíba do Sul', x: 366, y: Y + 42 } },
+    { tipo: 'rio', pontos: [[30, 380], [110, 380], [110, Y + 12], [160, Y + 12]], setas: [0.55], rotulo: { texto: 'Rio Paraibuna', x: 120, y: 372, ancora: 'start' } },
+    { tipo: 'rio', pontos: [[312, Y], [420, Y]], valor: { space: 9001, v: deflu, x: 366, y: Y - 12, semTexto: true } },
     // de Santa Branca a Funil (o Jaguari deságua nela)
-    { tipo: 'rio', pontos: [[572, Y], [1420, Y]], setas: [0.22, 0.52, 0.8, 0.97], valor: { space: 9002, v: deflu, x: 624, y: Y - 12 } },
-    { tipo: 'rio', pontos: [[865, 130], [865, Y]], valor: { space: 9003, v: deflu, x: 877, y: 192, ancora: 'start' }, rotulo: { texto: 'Rio Jaguari', x: 877, y: 210, ancora: 'start' } },
+    { tipo: 'rio', pontos: [[572, Y], [1420, Y]], setas: [0.22, 0.52, 0.8, 0.97], valor: { space: 9002, v: deflu, x: 624, y: Y - 12, semTexto: true }, rotulo: { texto: 'Rio Paraíba do Sul', x: 640, y: Y - 12 } },
+    { tipo: 'rio', pontos: [[865, 130], [865, Y]], valor: { space: 9003, v: deflu, x: 877, y: 192, ancora: 'start', semTexto: true }, rotulo: { texto: 'Rio Jaguari', x: 877, y: 210, ancora: 'start' } },
     // transposição Jaguari → Atibainha (SSD; sem retorno)
     { tipo: 'tunel', pontos: [[791, 110], [607, 110]], valor: { space: 44, v: vazao, x: 699, y: 100 } },
     // Funil → Santa Cecília
-    { tipo: 'rio', pontos: [[1572, Y], [1690, Y]], valor: { space: 9004, v: deflu, x: 1636, y: Y - 12 } },
+    { tipo: 'rio', pontos: [[1572, Y], [1690, Y]], valor: { space: 9004, v: deflu, x: 1636, y: Y - 12, semTexto: true } },
     // bombeamento de Santa Cecília para o Rio Piraí (Santana) e o Guandu
     { tipo: 'tunel', pontos: [[1770, Y - 24], [1770, 150]], valor: { space: 9101, v: vazao, x: 1782, y: 196, ancora: 'start', rotulo: 'bombeada' } },
     // o rio segue para o trecho fluminense
-    { tipo: 'rio', pontos: [[1842, Y], [1955, Y]], setas: [0.9], valor: { space: 9005, v: deflu, x: 1898, y: Y - 12 }, rotulo: { texto: 'segue para o RJ', x: 1898, y: Y + 30 } },
+    { tipo: 'rio', pontos: [[1842, Y], [1955, Y]], setas: [0.9], valor: { space: 9005, v: deflu, x: 1898, y: Y - 12, semTexto: true }, rotulo: { texto: 'segue para o RJ', x: 1898, y: Y + 30 } },
   ],
   nos: [
-    represa(9001, 240, Y, { nome: 'Paraibuna/Paraitinga' }),
-    represa(9002, 500, Y),
-    represa(9003, 865, 110),
-    represa(9004, 1500, Y),
-    represa(9005, 1770, Y),
+    // afluência e defluência de cada estrutura junto dela (o número do rio, a defluência, fica só aqui: semTexto acima)
+    represa(9001, 240, Y, { nome: 'Paraibuna/Paraitinga', vazoes: {} }),
+    represa(9002, 500, Y, { vazoes: {} }),
+    represa(9003, 865, 110, { vazoes: { dx: 75, dy: -2, ancora: 'start' } }),
+    represa(9004, 1500, Y, { vazoes: { dx: 40 } }),
+    represa(9005, 1770, Y, { vazoes: { dy: 80 } }),
     { tipo: 'estrutura', prefixo: 'Sistema Cantareira', nome: 'Atibainha', x: 595, y: 111, rotulo: 'esquerda' },
     // postos do SIBH: nos formadores e ao longo do Paraíba do Sul, de lados alternados para os textos não se
     // encostarem; o valor fica do mesmo lado do nome (por fora dele), para não parecer do posto vizinho
