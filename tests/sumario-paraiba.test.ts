@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aplica, ESTRUTURAS, SECOES, ehSecao } from '../src/conteudo/sumario-paraiba';
-import { LOCAIS_ONS } from '../src/conteudo/diagrama-paraiba';
+import { DIAGRAMA_PARAIBA, LOCAIS_ONS } from '../src/conteudo/diagrama-paraiba';
+import { DIAGRAMA_PARAIBA_SUMARIO } from '../src/conteudo/diagrama-paraiba-sumario';
+import { textosDiagnostico } from '../src/lib/boletins-sala/sumario-paraiba-textos';
+import type { DadosSumario, LinhaEstrutura, LinhaPonto } from '../src/lib/boletins-sala/sumario-paraiba-regras';
 import { acimaDaCota, chuvaPeriodo, corpoHidrico, linhaEstrutura, linhaPonto, ordenarPontos, type PostoChuva } from '../src/lib/boletins-sala/sumario-paraiba-regras';
 import type { DiaOns } from '../src/lib/integracoes/ons';
 import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
@@ -16,8 +19,8 @@ test('estruturas: as 18 do ONS no diagrama do Paraíba do Sul, cada uma uma vez'
   assert.equal(ESTRUTURAS.length, 18);
   assert.deepEqual(new Set(ESTRUTURAS.map((e) => e.ons)), new Set(LOCAIS_ONS.map((l) => l.ons)));
   assert.equal(ESTRUTURAS.find((e) => e.ons === 'PBPARA')?.nome, 'Paraibuna/Paraitinga');
-  assert.ok(ehSecao('pontos') && !ehSecao('diagrama'));
-  assert.equal(Object.keys(SECOES).length, 3);
+  assert.ok(ehSecao('pontos') && ehSecao('diagrama') && !ehSecao('diagnostico'));
+  assert.equal(Object.keys(SECOES).length, 4);
 });
 
 test('colunas que se aplicam: fio sem volume nem variação; bombeamento sem variação', () => {
@@ -156,4 +159,100 @@ test('pontos: ordem por estado (mais grave primeiro) e pela diferença', () => {
     ordenarPontos(ls).map((l) => l.prefixo),
     ['E', 'D', 'C', 'B'],
   );
+});
+
+test('diagrama simplificado: só ligações, estruturas e postos que existem no diagrama da bacia', () => {
+  const d = DIAGRAMA_PARAIBA_SUMARIO;
+  const valores = (x: typeof DIAGRAMA_PARAIBA) => new Set(x.ligacoes.flatMap((l) => (l.valor ? [`${l.tipo}:${l.valor.space}:${l.valor.v}`] : [])));
+  const daBacia = valores(DIAGRAMA_PARAIBA);
+  for (const v of valores(d)) assert.ok(daBacia.has(v), `ligação ${v} fora do diagrama da bacia`);
+  const nos = (x: typeof DIAGRAMA_PARAIBA) => new Set(x.nos.map((n) => `${n.tipo}:${n.nome}`));
+  const nosBacia = nos(DIAGRAMA_PARAIBA);
+  for (const n of nos(d)) if (n !== 'reservatorio:Paraibuna/Paraitinga') assert.ok(nosBacia.has(n), `${n} fora do diagrama da bacia`);
+  // transposição só Jaguari → Atibainha (local 44 do SSD), sem retorno
+  assert.equal(d.ligacoes.filter((l) => l.tipo === 'tunel' && l.valor?.space === 44).length, 1);
+  assert.ok(d.cotas && d.semMapa);
+});
+
+// ---------------------------------------------------------------- diagnóstico executivo
+
+const ok = { fonte: 'teste', coletadoEm: '2026-12-21T15:15:00.000Z', ok: true };
+const estrutura = (ons: string, nome: string, tipo: LinhaEstrutura['tipo'], v: Partial<LinhaEstrutura>): LinhaEstrutura => ({
+  ons, nome, tipo, dia: '2026-12-20', cota: null, volume: null, variacao7d: null, afluencia: null, defluencia: null, transferida: null, ...v,
+});
+const ponto = (prefixo: string, v: Partial<LinhaPonto>): LinhaPonto => ({
+  id: 1, prefixo, nome: `Cidade (Rio X ${prefixo})`, cidade: 'Cidade', corpo: 'Rio X', nivel: 3, lidoEm: '2026-12-21T15:00:00.000Z', atrasado: false,
+  situacao: 'ALERTA', cotaRef: { rotulo: 'alerta', valor: 2.9 }, diferenca: 0.1, variacao1h: 0, tendencia: 'estavel', ...v,
+});
+const completo = (): DadosSumario => ({
+  hidromet: {
+    ...ok,
+    chuva: [
+      { horas: 24, media: 3.1, postos: 102, zeros: 38, semLeitura: 0, maior: { prefixo: 'P1', nome: 'Guaratinguetá (Jd. Benedito)', cidade: 'Guaratinguetá', mm: 31.3 } },
+      { horas: 3, media: null, postos: 0, zeros: 0, semLeitura: 90, maior: null },
+    ],
+    previsao: [{ horas: 24, media: 2.4, pontos: 12 }, { horas: 72, media: null, pontos: 0 }],
+  },
+  estruturas: {
+    ...ok,
+    data: '2026-12-21',
+    linhas: [
+      estrutura('PBPARA', 'Paraibuna/Paraitinga', 'usina_reservatorio', { volume: 62.49, variacao7d: 4.37, afluencia: 223.9, defluencia: 32 }),
+      estrutura('PBSBRA', 'Santa Branca', 'usina_reservatorio', { volume: null, variacao7d: null, afluencia: null, defluencia: 31 }),
+      estrutura('PBJAGU', 'Jaguari', 'usina_reservatorio', { volume: 100, variacao7d: 0, afluencia: 64.3, defluencia: 26 }),
+      estrutura('PBFUNI', 'Funil', 'usina_reservatorio', { volume: 67.71, variacao7d: -3.11, afluencia: 423.1, defluencia: 589 }),
+      estrutura('PBSTAC', 'Santa Cecília', 'bombeamento', { volume: 90.98, afluencia: 742, defluencia: 611, transferida: null }),
+    ],
+  },
+  pontos: {
+    ...ok,
+    linhas: [ponto('A1', { situacao: 'EMERGÊNCIA', tendencia: 'subida' }), ponto('B2', { tendencia: 'subida' }), ponto('C3', { tendencia: null, atrasado: true, lidoEm: '2026-12-21T12:00:00.000Z' })],
+    comCota: 29,
+    comLeitura: 28,
+    semLeitura: ['2E-053'],
+  },
+  diagrama: { ...ok, data: '2026-12-21', instante: '2026-12-21T15:10:00.000Z', valores: { '44:3': null } },
+});
+
+test('diagnóstico: um parágrafo por assunto, só com os dados (sem dado não vira zero, normal nem parado)', () => {
+  const t = textosDiagnostico(completo(), REF + 10 * 60_000).situacao.split('\n');
+  assert.equal(t.length, 6);
+  assert.match(t[0]!, /^Às 11h10 do dia 21\/12\/2026, a chuva média observada na UGRHI 02 foi de 3,1 mm nas últimas 24 h \(102 postos com leitura\), sem leitura válida dos pluviômetros nas últimas 3 h\./);
+  assert.match(t[0]!, /maior acumulado em 24 h foi de 31,3 mm em Guaratinguetá \(Jd\. Benedito\)/);
+  assert.match(t[0]!, /2,4 mm nas próximas 24 h \(previsão indisponível para as próximas 72 h\)/);
+  assert.match(t[1]!, /médias diárias de 20\/12\/2026\), o volume útil está em 62,49% em Paraibuna\/Paraitinga, 100,00% em Jaguari e 67,71% em Funil, sem dado de volume em Santa Branca\./);
+  assert.match(t[1]!, /subiu em Paraibuna\/Paraitinga \(\+4,37 p\.p\.\), caiu em Funil \(−3,11 p\.p\.\), e manteve-se em Jaguari \(sem dado para a variação em Santa Branca\)/);
+  assert.match(t[2]!, /Santa Branca s\/d \/ 31,0 m³\/s/);
+  assert.match(t[2]!, /Em Santa Cecília, sem dado da vazão bombeada para o Guandu, e a defluência para o Rio Paraíba do Sul, de 611,0 m³\/s\./);
+  assert.match(t[2]!, /Sem dado do SSD para a transposição Jaguari → Atibainha \(o que não quer dizer que esteja parada\)/);
+  assert.match(t[3]!, /^Dos 29 postos .* \(28 com leitura até a referência\), 3 estão acima das cotas de referência\. Em emergência: Rio X A1 \(A1, Cidade\), nível em subida\. Em alerta: .*Rio X C3 \(C3, Cidade\), sem tendência \(sem a leitura de 1 h antes\), última leitura às 09h do dia 21\/12\/2026\./);
+  assert.match(t[3]!, /sem classificação: 2E-053\.$/);
+  assert.match(t[4]!, /^Pedem atenção operacional: Rio X A1 \(A1, Cidade\) em emergência, com nível em subida; nível em subida em Rio X B2 \(B2, Cidade\), em alerta; Jaguari com 100,00% do volume útil\.$/);
+});
+
+test('diagnóstico: transposição parada só com 0 no SSD; seções não consultadas saem como sem dado', () => {
+  const d = completo();
+  d.diagrama!.valores['44:3'] = { valor: 0, data: '2026-12-21' };
+  assert.match(textosDiagnostico(d, REF).situacao, /transposição Jaguari → Atibainha está parada \(0 m³\/s no SSD em 21\/12\/2026\)/);
+  const vazio = textosDiagnostico({}, REF).situacao;
+  assert.match(vazio, /a chuva na UGRHI 02 não foi consultada neste sumário \(sem dado\)/);
+  assert.match(vazio, /transposição Jaguari → Atibainha não foi consultada/);
+  assert.match(vazio, /Sem dado para avaliar os postos fluviométricos e o volume dos reservatórios\./);
+  assert.doesNotMatch(vazio, /nenhum está|Nenhum dos|parada|fechad|normal/);
+  // SIBH sem resposta: não diz que os pluviômetros estavam sem leitura
+  d.hidromet = { ...ok, ok: false, chuva: [{ horas: 3, media: null, postos: 0, zeros: 0, semLeitura: null, maior: null }], previsao: [] };
+  d.pontos = { ...ok, ok: false, linhas: [], comCota: 0, comLeitura: 0, semLeitura: [] };
+  const t = textosDiagnostico(d, REF).situacao;
+  assert.match(t, /não estava disponível no SIBH na coleta \(sem dado\)\. Previsão do tempo indisponível/);
+  assert.match(t, /Sem dados dos postos fluviométricos do SIBH na coleta: não é possível dizer/);
+  assert.match(t, /Pede atenção operacional: Jaguari com 100,00% do volume útil\. Sem dado para avaliar os postos fluviométricos\./);
+});
+
+test('diagnóstico: sem nada acima das cotas e sem reservatório cheio, diz só sobre o que foi consultado', () => {
+  const d = completo();
+  d.pontos = { ...ok, linhas: [], comCota: 29, comLeitura: 29, semLeitura: [] };
+  d.estruturas!.linhas = d.estruturas!.linhas.map((l) => (l.ons === 'PBJAGU' ? { ...l, volume: 99.5 } : l));
+  const t = textosDiagnostico(d, REF).situacao.split('\n');
+  assert.match(t[3]!, /\(29 com leitura até a referência\), nenhum está acima das cotas de referência\.$/);
+  assert.equal(t[4], 'Entre os postos com leitura, nenhum está em emergência ou extravasamento nem acima das cotas com nível em subida; nenhum dos reservatórios Paraibuna/Paraitinga, Jaguari e Funil está com 100% ou mais do volume útil.');
 });

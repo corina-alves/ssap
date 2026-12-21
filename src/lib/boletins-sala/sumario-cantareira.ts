@@ -293,6 +293,8 @@ async function diagrama(instante: number): Promise<ValoresDiagrama> {
  * com `soComCota` como no diagrama do Alto Tietê do painel: posto sem nenhuma
  * cota cadastrada fica sem situação (o do Piracicaba segue como no painel).
  * `represas`: de onde vêm os valores do SSD (os do painel, ou os da Sabesp no Cantareira).
+ * `janelaMs`: até quanto antes de `t` vale a leitura do posto (padrão 3 h; o
+ * sumário do Paraíba do Sul usa 12 h, a mesma da tabela de pontos dele).
  */
 export async function valoresDoDiagramaEm(
   d: Diagrama,
@@ -302,7 +304,8 @@ export async function valoresDoDiagramaEm(
     pares = paresDoDiagrama(d).map((p) => p.split(':').map(Number) as [number, number]),
     soComCota = false,
     represas = valoresDiagrama,
-  }: { pares?: [number, number][]; soComCota?: boolean; represas?: typeof valoresDiagrama } = {},
+    janelaMs = JANELA_POSTO_MS,
+  }: { pares?: [number, number][]; soComCota?: boolean; represas?: typeof valoresDiagrama; janelaMs?: number } = {},
 ): Promise<{ valores: ValoresDiagrama['valores']; ssdVazio: boolean; semPostos: boolean; semChuva: boolean }> {
   const data = diaSp(t);
   const postos = [...new Set(d.nos.filter(ehPostoSibh).map((n) => n.sibh.id))].sort((a, b) => a - b);
@@ -311,12 +314,13 @@ export async function valoresDoDiagramaEm(
   const chaveP = `${nome}:${Math.floor(t / 600_000)}:${postos.join(',')}`;
   const [ssd, med, cotas, c24, c72] = await Promise.all([
     represas(pares, data),
-    medicoes(SERVICO, { [chaveP]: { ids: postos, ini: t - JANELA_POSTO_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 } })
+    medicoes(SERVICO, { [chaveP]: { ids: postos, ini: t - janelaMs, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 } })
       .then((r) => r[chaveP] ?? null)
       .catch(() => null),
     cotasAlerta(SERVICO, postos, COTAS_SEG).catch(() => null),
-    chuvaAcumuladaPostos(24, t).catch(() => null),
-    chuvaAcumuladaPostos(72, t).catch(() => null),
+    // diagrama sem pluviômetro (o simplificado do Paraíba do Sul): sem a consulta da chuva do estado inteiro
+    pluvios.length ? chuvaAcumuladaPostos(24, t).catch(() => null) : null,
+    pluvios.length ? chuvaAcumuladaPostos(72, t).catch(() => null) : null,
   ]);
   const valores: ValoresDiagrama['valores'] = { ...ssd };
   for (const id of postos) {
@@ -343,7 +347,7 @@ export async function valoresDoDiagramaEm(
       valores[`chuva${h}:sibh:${id}`] = mm === undefined ? null : { valor: arred(Math.max(0, mm), 1), data, hora: horaSp(t) };
     }
   }
-  return { valores, ssdVazio: Object.values(ssd).every((x) => !x), semPostos: med === null, semChuva: c24 === null };
+  return { valores, ssdVazio: Object.values(ssd).every((x) => !x), semPostos: med === null, semChuva: pluvios.length > 0 && c24 === null };
 }
 
 /** O diagrama num instante escolhido pelo operador ("Ver situação em"), com prazo. */

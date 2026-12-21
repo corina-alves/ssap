@@ -68,11 +68,19 @@ export const ESTRUTURAS: Estrutura[] = [
 /** Dias da variação de volume da tabela (o volume do dia menos o de 7 dias antes). */
 export const DIAS_VARIACAO = 7;
 
+/**
+ * Imagem do esquema hidráulico do sistema (folha 1), em public/: a que a Sala
+ * mandou (esquema_paraiba_do_sul.png), em webp para a página ficar leve.
+ * null: sem imagem (o rascunho avisa; o PDF sai sem ela).
+ */
+export const ESQUEMA_IMAGEM: string | null = '/acesso/sumario_paraiba/esquema-hidraulico.webp';
+
 /** Seções do sumário que a coleta atualiza (cada uma à parte, pelo botão da seção). */
 export const SECOES = {
   hidromet: 'Condições hidrológicas — UGRHI 02',
   estruturas: 'Reservatórios e usinas',
   pontos: 'Pontos acima das cotas de referência',
+  diagrama: 'Diagrama unifilar simplificado',
 } as const;
 export type Secao = keyof typeof SECOES;
 export const ehSecao = (s: string): s is Secao => Object.hasOwn(SECOES, s);

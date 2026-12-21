@@ -15,3 +15,9 @@
   .sc-tabela--estruturas td { white-space: nowrap; }
   .sc-tabela--estruturas td.sp-tipo { white-space: normal; }
 }
+
+/* folha 3 (paisagem): o diagrama simplificado é largo e baixo (1840 × 450): no PDF, com a largura da folha e a altura
+   que a proporção der (o do Cantareira tem altura fixa), e o diagnóstico e as fontes logo abaixo */
+@media print {
+  .sp-folha-diagrama .sc-unifilar .un-svg { height: auto; }
+}

@@ -19,8 +19,10 @@ import {
   type Acoes,
   type Edicoes,
 } from '@/components/acesso/sumario-documento';
-import { aplica, DIAS_VARIACAO, ESTRUTURAS, TIPOS_ESTRUTURA, type ColunaEstrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
-import type { ChuvaPeriodo, DadosSumario, LinhaEstrutura, LinhaPonto, PrevisaoPeriodo } from '@/lib/boletins-sala/sumario-paraiba-regras';
+import { DiagramaSumario } from '@/app/acesso/(app)/sumario_cantareira/diagrama';
+import { aplica, DIAS_VARIACAO, ESQUEMA_IMAGEM, ESTRUTURAS, TIPOS_ESTRUTURA, type ColunaEstrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
+import { localDoPosto, type ChuvaPeriodo, type DadosSumario, type LinhaEstrutura, type LinhaPonto, type PrevisaoPeriodo } from '@/lib/boletins-sala/sumario-paraiba-regras';
+import { textosDiagnostico } from '@/lib/boletins-sala/sumario-paraiba-textos';
 
 /**
  * O documento do Sumário Executivo do Rio Paraíba do Sul, no visual dos
@@ -32,9 +34,6 @@ import type { ChuvaPeriodo, DadosSumario, LinhaEstrutura, LinhaPonto, PrevisaoPe
  */
 
 const SEM = 's/d';
-
-/** Local do posto como no SIBH, sem o município na frente ("São Luiz do Paraitinga (Rio Paraitinga - Passarela)" → "Rio Paraitinga - Passarela"). */
-const localDoPosto = (nome: string) => nome.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || nome;
 
 const linhaVazia = (tipo: TipoEstrutura, nome: string, ons: string): LinhaEstrutura => ({
   ons,
@@ -66,7 +65,7 @@ type Props = {
 };
 
 export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes }: Props) {
-  const { hidromet, estruturas, pontos } = dados;
+  const { hidromet, estruturas, pontos, diagrama } = dados;
   const chuva: ChuvaPeriodo[] = hidromet?.chuva ?? [];
   const previsao: PrevisaoPeriodo[] = hidromet?.previsao ?? [];
 
@@ -90,6 +89,18 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   };
 
   const linhasPontos: LinhaPonto[] = pontos?.linhas ?? [];
+  const diag = textosDiagnostico(dados, referenciaMs);
+
+  // transposição Jaguari → Atibainha (SSD 44): sem dado não é "parada" (o traço apagado do desenho só quer dizer que não há vazão informada)
+  const transposicao = diagrama?.valores['44:3'] ?? null;
+  const textoTransposicao = !diagrama
+    ? ''
+    : transposicao === null
+      ? 'transposição Jaguari → Atibainha sem dado do SSD na data (o traço apagado não quer dizer túnel fechado)'
+      : transposicao.valor > 0
+        ? `transposição Jaguari → Atibainha com ${fmt(transposicao.valor, 2)} m³/s (SSD, média de ${diaBr(transposicao.data)})`
+        : `transposição Jaguari → Atibainha parada (0 m³/s no SSD em ${diaBr(transposicao.data)})`;
+  const legendaDiagrama = `Diagrama unifilar simplificado (sentido do escoamento pelas setas)${diagrama ? ` na situação de ${dataHoraBr(Date.parse(diagrama.instante))}` : ''}: reservatórios e usinas pelo ONS, médias diárias (* dado do dia anterior: o ONS publica até ontem; Paraibuna/Paraitinga é um reservatório só no ONS; ▲▼ sob a represa: variação do volume útil em relação ao dia anterior, em p.p., e a de ${DIAS_VARIACAO} dias está na tabela); ${textoTransposicao || 'transposição Jaguari → Atibainha pelo SSD'}; postos do SIBH com a última leitura de até 12 h antes (no modo Vazão, a vazão do posto que a mede; nos outros, o nível) e a cor do estado pelas cotas de referência (posto sem cota fica sem cor, o que não quer dizer normal). "—": sem dado. O Complexo de Lajes e o trecho fluminense não entram no desenho: a água bombeada em Santa Cecília segue para o Rio Piraí (Santana) e o Guandu.`;
 
   return (
     <Edicao.Provider value={{ edicoes, editavel }}>
@@ -99,10 +110,17 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" />
 
           <TituloSecao k="titulo.sistema" texto="SISTEMA HIDRÁULICO DO RIO PARAÍBA DO SUL" acoes={acoes} />
-          {editavel && (
-            <p className="sc-etapa sem-imprimir">
-              <i className="bi bi-image" /> O esquema hidráulico do sistema (imagem) entra na próxima etapa, junto com o diagrama unifilar simplificado.
-            </p>
+          {ESQUEMA_IMAGEM ? (
+            <figure className="sc-esquema">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={ESQUEMA_IMAGEM} alt="Esquema hidráulico do sistema do Rio Paraíba do Sul: reservatórios, usinas e transferências" />
+            </figure>
+          ) : (
+            editavel && (
+              <p className="sc-etapa sem-imprimir">
+                <i className="bi bi-image" /> O esquema hidráulico do sistema (imagem) entra aqui quando a Sala mandar a imagem.
+              </p>
+            )
           )}
 
           <TituloSecao k="titulo.hidromet" texto="CONDIÇÕES HIDROLÓGICAS — UGRHI 02" secao="hidromet" acoes={acoes} />
@@ -318,22 +336,23 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <Observacao k="obs:pontos" />
         </section>
 
-        {/* ------------------------------------------------------------ página 3: diagnóstico e fontes, numa folha só */}
-        <section className="sc-page">
+        {/* ------------------------------------------------------------ página 3, em paisagem: diagrama, diagnóstico e fontes */}
+        <section className="sc-page sc-page--paisagem sp-folha-diagrama">
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
-          {editavel && (
-            <p className="sc-etapa sem-imprimir">
-              <i className="bi bi-diagram-3" /> O diagrama unifilar simplificado (Paraibuna, Paraitinga, Santa Branca, Jaguari, Funil e Santa Cecília) entra nesta folha na próxima etapa.
-            </p>
+          <TituloSecao k="titulo.diagrama" texto="DIAGRAMA UNIFILAR SIMPLIFICADO — TRECHO PAULISTA, FUNIL E SANTA CECÍLIA" secao="diagrama" acoes={acoes} />
+          {diagrama && (
+            <DiagramaSumario chave="paraiba" data={diagrama.data} valores={diagrama.valores} instanteMs={Date.parse(diagrama.instante)} ocupado={acoes.ocupado} />
           )}
+          <Ed k="diagrama.legenda" tag="p" className="sc-nota" auto={legendaDiagrama} />
+          <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />
           <div className="sc-bloco-final">
             <TituloSecao k="titulo.diagnostico" texto="DIAGNÓSTICO EXECUTIVO" acoes={acoes} />
             <div className="sc-diagnostico">
               <Ed k="diag.situacao.rotulo" tag="p" className="sc-diag-rotulo" auto="SITUAÇÃO ATUAL:" />
-              <Ed k="diag:situacao" tag="div" className="sc-diag-texto" dica="Escreva o diagnóstico: chuva, reservatórios e usinas, pontos acima das cotas e encaminhamentos." />
+              <Ed k="diag:situacao" tag="div" className="sc-diag-texto" auto={diag.situacao} dica="Texto objetivo sobre a chuva, os reservatórios e usinas, os pontos acima das cotas e o que pede atenção." />
               {editavel && (
                 <p className="sc-etapa sem-imprimir">
-                  <i className="bi bi-magic" /> O texto automático, montado com os dados deste sumário, entra numa próxima etapa. Por enquanto, escreva aqui.
+                  <i className="bi bi-magic" /> Texto montado com os dados deste sumário: edite à vontade (apagar tudo volta ao texto automático).
                 </p>
               )}
             </div>
@@ -351,6 +370,11 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                 auto={`Reservatórios e usinas: ONS - Dados abertos, dados hidrológicos dos reservatórios (médias diárias)${dataOns ? `, dado de ${diaBr(dataOns)}` : ''} - consultado em ${quando(estruturas?.coletadoEm)}.`}
               />
               <Ed k="fontes:3" tag="li" auto="Previsão do tempo: Open-Meteo (modelo de melhor ajuste para a região), média de 12 pontos nos municípios da UGRHI 02, horizonte de 24 h e 72 h a partir da referência." />
+              <Ed
+                k="fontes:4"
+                tag="li"
+                auto={`Transposição Jaguari → Atibainha: SSD - SP Águas (média diária)${diagrama ? ` - consultado em ${quando(diagrama.coletadoEm)}` : ''}.`}
+              />
             </ul>
           </div>
         </section>

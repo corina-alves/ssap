@@ -150,6 +150,9 @@ export function corpoHidrico(nome: string, cidade = ''): string {
   return '';
 }
 
+/** Local do posto como no SIBH, sem o município na frente ("São Luiz do Paraitinga (Rio Paraitinga - Passarela)" → "Rio Paraitinga - Passarela"). */
+export const localDoPosto = (nome: string) => nome.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || nome;
+
 /** Posto fluviométrico candidato (cadastro do SIBH) com o corpo hídrico. */
 export type PostoParaiba = { id: number; prefixo: string; nome: string; cidade: string; corpo: string };
 
@@ -207,9 +210,25 @@ export type Pontos = Coleta & {
   semLeitura: string[];
 };
 
+// ---------------------------------------------------------------- diagrama unifilar simplificado
+
+/**
+ * Valores do diagrama simplificado (conteudo/diagrama-paraiba-sumario.ts) no
+ * instante da referência, nas chaves do painel: ONS (<local>:<variável>, médias
+ * do último dia publicado), SSD (44:3, a transposição) e postos do SIBH
+ * (sibh-nivel/vazao/situacao/cota-*:<id>).
+ */
+export type DiagramaParaiba = Coleta & {
+  data: string;
+  /** instante da situação (ISO) */
+  instante: string;
+  valores: Record<string, { valor: number; data: string; hora?: string } | null>;
+};
+
 /** O que foi coletado, por seção (cada uma atualizada à parte). */
 export type DadosSumario = {
   hidromet?: Hidromet;
   estruturas?: Estruturas;
   pontos?: Pontos;
+  diagrama?: DiagramaParaiba;
 };

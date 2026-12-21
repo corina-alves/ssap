@@ -9,12 +9,12 @@ import type { DadosSumario, LinhaDescarga, LinhaPosto } from './sumario-cantarei
  * na tela e nos testes (tests/sumario-cantareira.test.ts).
  */
 
-const nf = (n: number, casas: number) =>
+export const nf = (n: number, casas: number) =>
   n.toLocaleString('pt-BR', {
     minimumFractionDigits: casas,
     maximumFractionDigits: casas,
   });
-const sinal = (n: number, casas: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), casas)}`;
+export const sinal = (n: number, casas: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${nf(Math.abs(n), casas)}`;
 /** "a, b e c" */
 export const juntar = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}`);
 
@@ -55,10 +55,10 @@ function operacao(d: DadosSumario, referenciaMs?: number) {
 // ---------------------------------------------------------------- situação atual (modelo da Sala, 15/12/2026)
 
 /** "a, com x, e b, com y": itens que já têm vírgula, como no texto da Sala. */
-const juntarItens = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')}, e ${xs.at(-1)}`);
+export const juntarItens = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')}, e ${xs.at(-1)}`);
 
 /** "Às 07h do dia 15/12/2026" (Brasília); com minutos, "Às 07h30 do dia …". */
-function quandoTexto(referenciaMs: number): string {
+export function quandoTexto(referenciaMs: number): string {
   const c = new Date(referenciaMs - 3 * 3_600_000).toISOString();
   const min = c.slice(14, 16);
   return `Às ${c.slice(11, 13)}h${min === '00' ? '' : min} do dia ${c.slice(8, 10)}/${c.slice(5, 7)}/${c.slice(0, 4)}`;

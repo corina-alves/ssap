@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-// o visual dos sumários executivos (classes sc-*) e o que é só deste
+// o diagrama unifilar usa os estilos do painel (classes un-*); o visual dos sumários executivos (classes sc-*) e o que é só deste
+import '@/styles/acesso/painel-interativo.css';
 import '@/styles/acesso/sumario-cantareira.css';
 import '@/styles/acesso/sumario-paraiba.css';
 import { Cabecalho } from '@/components/acesso/pecas';

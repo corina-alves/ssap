@@ -1,6 +1,8 @@
 import 'server-only';
 import { BACIA_ONS } from '@/conteudo/diagrama-paraiba';
+import { DIAGRAMA_PARAIBA_SUMARIO } from '@/conteudo/diagrama-paraiba-sumario';
 import { ESTRUTURAS, UGRHI_PARAIBA, type Secao } from '@/conteudo/sumario-paraiba';
+import { valoresPrincipais } from '../hidrologia/paraiba-do-sul';
 import { chuvaEstado, estacoesDaUgrhi } from '../hidrologia/situacao-rios';
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
@@ -8,7 +10,7 @@ import { FONTE as FONTE_ONS, periodoBacia } from '../integracoes/ons';
 import { chuvaPrevistaGrade, FONTE as FONTE_OPENMETEO } from '../integracoes/openmeteo';
 import { cotasAlerta, medicoes } from '../integracoes/sibh-medicoes';
 import { MUNICIPIOS } from './paraiba';
-import { coleta, comPrazo, FONTE_SIBH } from './sumario-cantareira';
+import { coleta, comPrazo, FONTE_SIBH, valoresDoDiagramaEm } from './sumario-cantareira';
 import { diaSp } from './sumario-cantareira-regras';
 import {
   acimaDaCota,
@@ -18,6 +20,7 @@ import {
   linhaPonto,
   ordenarPontos,
   type DadosSumario,
+  type DiagramaParaiba,
   type Estruturas,
   type Hidromet,
   type Pontos,
@@ -36,6 +39,8 @@ import {
 const SERVICO = 'sumario_paraiba';
 const REGISTRO = 'sumario_paraiba_fonte';
 const HORA = 3_600_000;
+/** Leitura de posto mais velha que isto (antes da referência) fica de fora: a mesma regra da tabela de pontos (ultima, 12 h). */
+const JANELA_LEITURA_MS = 12 * HORA;
 /** Prazo das cotas de referência do SIBH no sumário (as dos painéis valem 1 h). */
 const COTAS_SEG = 600;
 
@@ -133,6 +138,35 @@ async function pontos(ref: number): Promise<Pontos> {
   };
 }
 
+// ---------------------------------------------------------------- diagrama unifilar simplificado
+
+const FONTE_DIAGRAMA = `${FONTE_ONS} · SSD · ${FONTE_SIBH}`;
+
+/**
+ * Valores do diagrama simplificado no instante da referência, pelas mesmas
+ * funções do diagrama da bacia no painel (valoresPrincipais: ONS e a
+ * transposição do SSD) e do diagrama dos outros sumários (valoresDoDiagramaEm:
+ * postos do SIBH com a última leitura de até 12 h antes, como na tabela de
+ * pontos, as cotas e o estado por elas; posto sem cota fica sem estado, nunca normal).
+ */
+async function diagrama(ref: number): Promise<DiagramaParaiba> {
+  const t = Math.min(ref, Date.now());
+  const { valores, ssdVazio, semPostos } = await valoresDoDiagramaEm(DIAGRAMA_PARAIBA_SUMARIO, t, 'paraiba-sumario-12h', {
+    pares: [],
+    soComCota: true,
+    represas: (_pares, data) => valoresPrincipais(data),
+    // a mesma janela da tabela de pontos: o posto em alerta na tabela também tem o nível no desenho
+    janelaMs: JANELA_LEITURA_MS,
+  });
+  const falhas = [ssdVazio && `${FONTE_ONS} e SSD sem dados`, semPostos && `${FONTE_SIBH} indisponível (postos sem valor)`].filter(Boolean);
+  return {
+    ...coleta(FONTE_DIAGRAMA, !ssdVazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
+    data: diaSp(t),
+    instante: new Date(t).toISOString(),
+    valores,
+  };
+}
+
 // ---------------------------------------------------------------- entrada
 
 /** Coleta uma seção (com prazo: fonte lenta não segura a tela). */
@@ -144,11 +178,13 @@ export function coletarSecao(secao: Secao, ref: number): Promise<NonNullable<Dad
       return comPrazo(estruturas(ref), FONTE_ONS, { data: diaSp(ref), linhas: [] }, REGISTRO);
     case 'pontos':
       return comPrazo(pontos(ref), FONTE_PONTOS, { linhas: [], comCota: 0, comLeitura: 0, semLeitura: [] }, REGISTRO);
+    case 'diagrama':
+      return comPrazo(diagrama(ref), FONTE_DIAGRAMA, { data: diaSp(ref), instante: new Date(ref).toISOString(), valores: {} }, REGISTRO);
   }
 }
 
 /** Todas as seções, em paralelo. */
 export async function coletarTudo(ref: number): Promise<DadosSumario> {
-  const [h, e, p] = await Promise.all((['hidromet', 'estruturas', 'pontos'] as const).map((s) => coletarSecao(s, ref)));
-  return { hidromet: h as Hidromet, estruturas: e as Estruturas, pontos: p as Pontos };
+  const [h, e, p, d] = await Promise.all((['hidromet', 'estruturas', 'pontos', 'diagrama'] as const).map((s) => coletarSecao(s, ref)));
+  return { hidromet: h as Hidromet, estruturas: e as Estruturas, pontos: p as Pontos, diagrama: d as DiagramaParaiba };
 }
