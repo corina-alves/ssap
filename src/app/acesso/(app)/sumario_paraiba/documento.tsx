@@ -81,6 +81,11 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   const { hidromet, estruturas, pontos, diagrama } = dados;
   const chuva: ChuvaPeriodo[] = hidromet?.chuva ?? [];
   const previsao: PrevisaoPeriodo[] = hidromet?.previsao ?? [];
+  const c3 = chuva.find((c) => c.horas === 3);
+  const c24 = chuva.find((c) => c.horas === 24);
+  const p24 = previsao.find((p) => p.horas === 24);
+  /** Célula da chuva: "0,1 mm"; sem leitura válida ou previsão indisponível, "sem dado" (nunca 0); seção ainda não buscada, vazia. */
+  const mmCelula = (media: number | null | undefined) => (!hidromet ? '' : media == null ? 'sem dado' : `${fmt(media, 1)} mm`);
 
   // estruturas: as da coleta (ou as do modelo, ainda sem dado), agrupadas pelo tipo da tabela
   const linhas: LinhaEstrutura[] = estruturas?.linhas.length ? estruturas.linhas : ESTRUTURAS.map((e) => linhaVazia(e.tipo, e.nome, e.ons));
@@ -138,43 +143,28 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
 
           <TituloSecao k="titulo.hidromet" texto="CONDIÇÕES HIDROLÓGICAS — UGRHI 02" secao="hidromet" acoes={acoes} />
           <Buscando ativo={buscando('hidromet')} />
-          <table className="sc-tabela sc-tabela--hidromet">
+          {/* como a do Sumário Executivo de Cheias do Tietê–Pinheiros: uma linha, observada em 3 h e 24 h e prevista em 24 h */}
+          <table className="sc-tabela sp-tabela-chuva">
             <thead>
               <tr>
-                <th>Período</th>
-                <th>
-                  Chuva média
-                  <br />
-                  <span className="sc-th-leve">(mm)</span>
-                </th>
-                <th>Postos com leitura</th>
-                <th>Maior acumulado</th>
+                <th>Últimas 3hrs</th>
+                <th>Últimas 24hrs</th>
+                <th>Previsão 24hrs</th>
               </tr>
             </thead>
             <tbody>
-              {chuva.map((c) => (
-                <tr key={`obs${c.horas}`}>
-                  <Ed k={`chuva:${c.horas}:periodo`} tag="td" className="sc-esq" auto={`Observada — últimas ${c.horas} h`} />
-                  <Ed k={`chuva:${c.horas}:media`} tag="td" auto={c.media === null ? 'sem dado' : fmt(c.media, 1)} />
-                  <Ed k={`chuva:${c.horas}:postos`} tag="td" auto={textoChuvaPostos(c)} />
-                  <Ed k={`chuva:${c.horas}:maior`} tag="td" auto={textoMaior(c)} />
-                </tr>
-              ))}
-              {previsao.map((p) => (
-                <tr key={`prev${p.horas}`} className="sp-prevista">
-                  <Ed k={`prev:${p.horas}:periodo`} tag="td" className="sc-esq" auto={`Prevista — próximas ${p.horas} h`} />
-                  <Ed k={`prev:${p.horas}:media`} tag="td" auto={p.media === null ? 'sem dado' : fmt(p.media, 1)} />
-                  <Ed k={`prev:${p.horas}:postos`} tag="td" auto={p.pontos ? `${p.pontos} pontos (Open-Meteo)` : 'previsão indisponível'} />
-                  <Ed k={`prev:${p.horas}:maior`} tag="td" auto="—" />
-                </tr>
-              ))}
+              <tr>
+                <Ed k="chuva:3:media" tag="td" auto={mmCelula(c3?.media)} titulo={c3 ? `${textoChuvaPostos(c3)} · maior: ${textoMaior(c3)}` : undefined} />
+                <Ed k="chuva:24:media" tag="td" auto={mmCelula(c24?.media)} titulo={c24 ? `${textoChuvaPostos(c24)} · maior: ${textoMaior(c24)}` : undefined} />
+                <Ed k="prev:24:media" tag="td" auto={mmCelula(p24?.media)} titulo={p24?.pontos ? `Média de ${p24.pontos} pontos nos municípios da UGRHI 02 (Open-Meteo)` : undefined} />
+              </tr>
             </tbody>
           </table>
           <Ed
             k="hidromet.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Chuva observada: média dos pluviômetros telemétricos da UGRHI 02 no SIBH — SP Águas com leitura válida no período até a referência (posto sem leitura fica fora da média e não conta como zero). Chuva prevista: Open-Meteo, média de 12 pontos nos municípios da UGRHI 02, a partir da hora da referência (em itálico, previsão).`}
+            auto={`Fontes: Previsão - Open-Meteo (média de ${p24?.pontos || 12} pontos nos municípios da UGRHI 02, a partir da referência) | Chuva observada - rede telemétrica SP Águas (SIBH), média dos pluviômetros da UGRHI 02 com leitura válida${c3 && c24 ? ` (${c3.postos} postos em 3 h e ${c24.postos} em 24 h)` : ''}; posto sem leitura não conta como zero | Atualizado em ${quando(hidromet?.coletadoEm)}`}
           />
           {!buscando('hidromet') && <Aviso k="hidromet.aviso" mensagem={hidromet?.mensagem} coletada={!!hidromet} />}
           <Observacao k="obs:hidromet" />

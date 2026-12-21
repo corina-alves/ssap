@@ -1,9 +1,6 @@
 /* Sumário Executivo do Rio Paraíba do Sul (app/acesso/(app)/sumario_paraiba): o visual é o dos
    sumários executivos (sumario-cantareira.css, classes sc-*); aqui, só o que é deste sumário. */
 
-/* condições hidrológicas: a previsão em itálico (diferente do observado) */
-.sc-tabela tr.sp-prevista td { font-style: italic; color: #34505f; }
-
 /* reservatórios e usinas: o tipo na primeira coluna, uma célula por grupo, com uma linha mais forte entre os grupos */
 .sc-tabela td.sp-tipo { background: var(--sc-azul-claro); font-weight: 700; color: var(--sc-titulo); }
 .sc-tabela tr.sp-grupo-inicio td { border-top: 2px solid var(--sc-azul); }
