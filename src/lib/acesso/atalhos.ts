@@ -140,6 +140,14 @@ export const ATALHOS: Record<string, Atalho[]> = {
       icone: 'bi-file-earmark-bar-graph',
       permissao: 'criar_boletim',
     },
+    {
+      modulo: 'boletins',
+      titulo: 'Sumário Executivo — Rio Paraíba do Sul',
+      descricao: 'Crie o sumário na data e hora de referência (chuva e previsão na UGRHI 02, reservatórios e usinas do ONS, pontos acima das cotas), confira e complete, use "Gerar PDF" e cadastre o PDF como boletim.',
+      href: '/acesso/sumario_paraiba',
+      icone: 'bi-pencil-square',
+      permissao: 'criar_boletim',
+    },
   ],
   pcj: [
     {

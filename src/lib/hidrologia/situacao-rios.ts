@@ -456,6 +456,22 @@ export async function coordenadasPostos(): Promise<Record<string, { lat: number;
   return l?.valor ?? {};
 }
 
+/** Estação do cadastro do SIBH numa UGRHI: id (station_prefix_id), prefixo, nome, município e se a telemetria está transmitindo. */
+export type EstacaoUgrhi = { id: number; prefixo: string; nome: string; cidade: string; transmitindo: boolean };
+
+/**
+ * Estações fluviométricas ou pluviométricas de uma UGRHI, do mesmo cadastro
+ * guardado do mapa (1 dia; até 30 dias se o SIBH estiver fora). null: sem
+ * cadastro (SIBH fora e nada guardado). Usada pelo sumário do Paraíba do Sul.
+ */
+export async function estacoesDaUgrhi(tipo: 'flu' | 'plu', ugrhi: number): Promise<EstacaoUgrhi[] | null> {
+  const l = await lembrar(SERVICO, `mapa_estacoes_${tipo}`, 86_400, () => estacoesMapa(tipo === 'flu' ? 1 : 2), { validadeMaxSeg: 30 * 86_400 });
+  if (!l?.valor) return null;
+  return Object.entries(l.valor)
+    .filter(([, e]) => e.u === ugrhi)
+    .map(([id, e]) => ({ id: Number(id), prefixo: e.p, nome: e.n, cidade: e.c, transmitindo: e.tx }));
+}
+
 /**
  * Chuva acumulada (mm) nas últimas `horas` de todos os pluviômetros: posto → mm.
  * Com `ateMs`, a janela termina nesse instante (ex.: 07h) em vez de agora. A

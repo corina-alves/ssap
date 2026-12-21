@@ -22,8 +22,9 @@ export const SALA_PARAIBA = 'vale-paraiba';
 export const PERMISSAO_PARAIBA = 'criar_boletim';
 const UGRHI = 2;
 
-// Previsão de chuva: municípios paulistas da bacia, de montante para jusante.
-const MUNICIPIOS = [
+// Previsão de chuva: municípios paulistas da bacia, de montante para jusante
+// (também a grade da previsão do Sumário Executivo do Rio Paraíba do Sul).
+export const MUNICIPIOS = [
   { nome: 'Paraibuna', lat: -23.386, lon: -45.662 },
   { nome: 'São Luiz do Paraitinga', lat: -23.222, lon: -45.31 },
   { nome: 'Santa Branca', lat: -23.397, lon: -45.884 },

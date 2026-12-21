@@ -1,0 +1,78 @@
+import { LOCAIS_ONS } from './diagrama-paraiba';
+
+/**
+ * Sumário Executivo do Rio Paraíba do Sul (Sala de Situação Vale do Paraíba):
+ * as linhas fixas das tabelas e de onde vem cada dado. Pedido da Sala em
+ * 21/12/2026, no molde do Sumário Executivo do Sistema Cantareira.
+ */
+
+/** UGRHI do sumário (Paraíba do Sul, trecho paulista). */
+export const UGRHI_PARAIBA = 2;
+
+/** Tipos da tabela "Reservatórios e usinas", na ordem da tabela. */
+export const TIPOS_ESTRUTURA = {
+  usina_reservatorio: 'Usinas com reservatórios',
+  reservatorio: 'Reservatórios',
+  fio: "Usinas a fio d'água",
+  bombeamento: 'Usinas de bombeamento',
+} as const;
+export type TipoEstrutura = keyof typeof TIPOS_ESTRUTURA;
+
+/** Colunas de valor da tabela (as de cota, volume e vazões). */
+export type ColunaEstrutura = 'cota' | 'volume' | 'variacao7d' | 'afluencia' | 'defluencia';
+
+/**
+ * Se a coluna se aplica ao tipo: fora dela, a célula leva "—" (não se aplica),
+ * diferente de "s/d" (se aplica, mas o ONS não informou). Usina a fio d'água:
+ * o ONS manda um "volume útil" sem sentido (pode passar de 100%), sem volume
+ * nem variação; usina de bombeamento: volume mínimo, a variação não diz nada
+ * (as mesmas regras do diagrama do painel, valoresOns).
+ */
+export function aplica(tipo: TipoEstrutura, coluna: ColunaEstrutura): boolean {
+  if (coluna === 'volume') return tipo !== 'fio';
+  if (coluna === 'variacao7d') return tipo === 'usina_reservatorio' || tipo === 'reservatorio';
+  return true;
+}
+
+export type Estrutura = { ons: string; nome: string; tipo: TipoEstrutura };
+
+const nomeOns = (ons: string) => LOCAIS_ONS.find((l) => l.ons === ons)?.nome ?? ons;
+
+/**
+ * As 18 estruturas da bacia no ONS (as do diagrama do Paraíba do Sul no painel,
+ * LOCAIS_ONS), agrupadas pelo tipo da tabela (classificação aprovada pela Sala
+ * em 21/12/2026), de montante para jusante em cada grupo. Paraibuna e
+ * Paraitinga: um reservatório só no ONS (PBPARA), interligado por canal.
+ */
+export const ESTRUTURAS: Estrutura[] = [
+  { ons: 'PBPARA', nome: 'Paraibuna/Paraitinga', tipo: 'usina_reservatorio' },
+  { ons: 'PBSTAB', nome: nomeOns('PBSTAB'), tipo: 'usina_reservatorio' },
+  { ons: 'PBJAGU', nome: nomeOns('PBJAGU'), tipo: 'usina_reservatorio' },
+  { ons: 'PBFUNI', nome: nomeOns('PBFUNI'), tipo: 'usina_reservatorio' },
+  { ons: 'RPTOCO', nome: nomeOns('RPTOCO'), tipo: 'reservatorio' },
+  { ons: 'RLLAJE', nome: nomeOns('RLLAJE'), tipo: 'reservatorio' },
+  { ons: 'PBANTA', nome: nomeOns('PBANTA'), tipo: 'reservatorio' },
+  { ons: 'PBUSSI', nome: nomeOns('PBUSSI'), tipo: 'fio' },
+  { ons: 'PBILHP', nome: nomeOns('PBILHP'), tipo: 'fio' },
+  { ons: 'PBPCDA', nome: nomeOns('PBPCDA'), tipo: 'fio' },
+  { ons: 'PUSOBR', nome: nomeOns('PUSOBR'), tipo: 'fio' },
+  { ons: 'PBBBRA', nome: nomeOns('PBBBRA'), tipo: 'fio' },
+  { ons: 'RLFONT', nome: nomeOns('RLFONT'), tipo: 'fio' },
+  { ons: 'RLNPEC', nome: nomeOns('RLNPEC'), tipo: 'fio' },
+  { ons: 'RLPPAS', nome: nomeOns('RLPPAS'), tipo: 'fio' },
+  { ons: 'PBSTAC', nome: nomeOns('PBSTAC'), tipo: 'bombeamento' },
+  { ons: 'RPSANT', nome: nomeOns('RPSANT'), tipo: 'bombeamento' },
+  { ons: 'PBVIG', nome: nomeOns('PBVIG'), tipo: 'bombeamento' },
+];
+
+/** Dias da variação de volume da tabela (o volume do dia menos o de 7 dias antes). */
+export const DIAS_VARIACAO = 7;
+
+/** Seções do sumário que a coleta atualiza (cada uma à parte, pelo botão da seção). */
+export const SECOES = {
+  hidromet: 'Condições hidrológicas — UGRHI 02',
+  estruturas: 'Reservatórios e usinas',
+  pontos: 'Pontos acima das cotas de referência',
+} as const;
+export type Secao = keyof typeof SECOES;
+export const ehSecao = (s: string): s is Secao => Object.hasOwn(SECOES, s);

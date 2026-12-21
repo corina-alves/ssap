@@ -108,6 +108,8 @@ export async function montarMenu(a: Acl): Promise<Menu> {
   if (alfredo && a.pode('visualizar_boletins', alfredo.id)) boletins.push(item('Boletim mensal', '/acesso/boletim_mensal', 'bi-journal-richtext'));
   // Sumário Executivo do Sistema Cantareira (controle de cheias): quem elabora boletins na Sala Alfredo Pisani.
   if (alfredo && a.pode('criar_boletim', alfredo.id)) boletins.push(item('Sumário Cantareira', '/acesso/sumario_cantareira', 'bi-water'));
+  // Sumário Executivo do Rio Paraíba do Sul: quem elabora boletins na Sala Vale do Paraíba.
+  if (valeParaiba && a.pode('criar_boletim', valeParaiba.id)) boletins.push(item('Sumário Paraíba do Sul', '/acesso/sumario_paraiba', 'bi-water'));
   if (temModulo('graficos')) boletins.push(item('Gráficos', '/acesso/graficos', 'bi-graph-up'));
   if (temModulo('documentos')) boletins.push(item('Documentos', '/acesso/documentos', 'bi-folder2-open'));
 

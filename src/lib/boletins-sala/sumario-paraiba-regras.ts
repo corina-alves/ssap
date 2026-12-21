@@ -1,0 +1,215 @@
+import { aplica, DIAS_VARIACAO, type Estrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
+import { somarDias } from '../integracoes/comum';
+import { arred } from '../integracoes/http';
+import { ultimoDia, type DiaOns } from '../integracoes/ons';
+import type { Cotas, Medicao } from '../integracoes/sibh-medicoes';
+import { dif, maisProxima, serieDoPosto, temCotas, tendencia, ultima, type Tendencia } from './boletim-ribeira-regras';
+import { cotaReferencia, type Coleta } from './sumario-cantareira-regras';
+import { classificar, type Situacao } from './sumario-automatico-tp';
+
+/**
+ * Regras do Sumário Executivo do Rio Paraíba do Sul, sem rede nem banco
+ * (testadas em tests/sumario-paraiba.test.ts). Os dados coletados ficam
+ * gravados no sumário em JSON: datas em texto ISO.
+ *   chuva        média dos pluviômetros da UGRHI 02 com leitura válida (≥ 0) no
+ *                período até a referência; posto sem leitura fica de fora (não
+ *                conta como zero) e, sem nenhum, a média é "sem dado", nunca 0
+ *   estruturas   último dia do ONS até a data da referência (até 7 dias antes:
+ *                o ONS publica até ontem); variação: volume do dia − o de 7 dias antes
+ *   pontos       leitura mais recente até a referência (de até 12 h antes),
+ *                classificada pelas cotas de referência do SIBH (as do Chuva
+ *                Agora); só entram os que estão em atenção ou acima
+ *   tendência    nível atual − leitura de 1 h antes (± 20 min), a 2 casas
+ */
+
+export type { Coleta, Situacao, Tendencia };
+
+const HORA = 3_600_000;
+/** Leitura de 1 h antes da atual, para a tendência: tolerância. */
+export const TOLERANCIA_1H = 20 * 60_000;
+/** Leitura mais velha que isto (antes da referência) sai marcada como atrasada. */
+export const ATRASO_MS = HORA;
+
+// ---------------------------------------------------------------- condições hidrológicas
+
+/** Pluviômetro com o acumulado no período (o PontoChuvaEstado de situacao-rios). */
+export type PostoChuva = { id: string; p: string; n: string; c: string; u: number; v: number };
+
+export type ChuvaPeriodo = {
+  horas: number;
+  /** média dos postos com leitura válida; null: nenhum posto com leitura (sem dado) */
+  media: number | null;
+  /** postos com leitura válida no período */
+  postos: number;
+  /** dos postos com leitura, os que somaram 0,0 mm */
+  zeros: number;
+  /** pluviômetros transmitindo no cadastro do SIBH sem leitura no período (null: cadastro indisponível) */
+  semLeitura: number | null;
+  maior: { prefixo: string; nome: string; cidade: string; mm: number } | null;
+};
+
+export type PrevisaoPeriodo = { horas: number; media: number | null; pontos: number };
+
+export type Hidromet = Coleta & { chuva: ChuvaPeriodo[]; previsao: PrevisaoPeriodo[] };
+
+/**
+ * Chuva de um período na UGRHI: `postos` é a lista do estado inteiro (null =
+ * SIBH sem resposta); `transmitindo`, os ids dos pluviômetros da UGRHI que
+ * transmitem (null = cadastro indisponível).
+ */
+export function chuvaPeriodo(horas: number, postos: PostoChuva[] | null, ugrhi: number, transmitindo: string[] | null): ChuvaPeriodo {
+  const validos = (postos ?? []).filter((p) => p.u === ugrhi && Number.isFinite(p.v) && p.v >= 0);
+  const ids = new Set(validos.map((p) => p.id));
+  const maior = validos.reduce<PostoChuva | null>((m, p) => (!m || p.v > m.v ? p : m), null);
+  return {
+    horas,
+    media: validos.length ? arred(validos.reduce((s, p) => s + p.v, 0) / validos.length, 1) : null,
+    postos: validos.length,
+    zeros: validos.filter((p) => p.v === 0).length,
+    semLeitura: transmitindo === null || postos === null ? null : transmitindo.filter((id) => !ids.has(id)).length,
+    maior: maior && maior.v > 0 ? { prefixo: maior.p, nome: maior.n, cidade: maior.c, mm: arred(maior.v, 1) } : null,
+  };
+}
+
+// ---------------------------------------------------------------- reservatórios e usinas (ONS)
+
+export type LinhaEstrutura = Estrutura & {
+  /** dia do dado (AAAA-MM-DD); null: o ONS não tem nada nos 7 dias até a data */
+  dia: string | null;
+  cota: number | null;
+  volume: number | null;
+  /** volume útil do dia − o de 7 dias antes (p.p.) */
+  variacao7d: number | null;
+  afluencia: number | null;
+  defluencia: number | null;
+  /** vazão bombeada/transferida para fora da calha (Santa Cecília → Guandu, Tocos → Lajes…) */
+  transferida: number | null;
+};
+export type Estruturas = Coleta & { data: string; linhas: LinhaEstrutura[] };
+
+/** Linha de uma estrutura com os dias do ONS dela; só preenche as colunas que se aplicam ao tipo. */
+export function linhaEstrutura(e: Estrutura, dias: Record<string, DiaOns> | undefined, data: string): LinhaEstrutura {
+  const dia = ultimoDia(dias, data);
+  const v = dia ? dias![dia]! : null;
+  const se = (tipo: TipoEstrutura, coluna: Parameters<typeof aplica>[1], x: number | null | undefined) => (aplica(tipo, coluna) && x != null ? x : null);
+  const antes = dia ? (dias?.[somarDias(dia, -DIAS_VARIACAO)]?.volumePct ?? null) : null;
+  return {
+    ...e,
+    dia,
+    cota: se(e.tipo, 'cota', v?.nivel),
+    volume: se(e.tipo, 'volume', v?.volumePct),
+    variacao7d: se(e.tipo, 'variacao7d', v?.volumePct != null && antes !== null ? arred(v.volumePct - antes, 2) || 0 : null),
+    afluencia: se(e.tipo, 'afluencia', v?.afluente),
+    defluencia: se(e.tipo, 'defluencia', v?.defluente),
+    transferida: v?.transferida ?? null,
+  };
+}
+
+// ---------------------------------------------------------------- pontos acima das cotas de referência
+
+/**
+ * Corpo hídrico de um posto pelo nome no SIBH (o cadastro não tem o rio): o
+ * "Rio …", "Ribeirão …" ou "Córrego …" do nome, até a primeira separação ou
+ * palavra de lugar; nos postos das barragens, o rio da barragem. Sem nada
+ * disso: "" (a célula sai "—" e o operador completa).
+ */
+const BARRAGENS: [RegExp, string][] = [
+  // "UHE Barramento" e "UHE Jusante" só em Paraibuna (abaixo): a UHE Paraibuna, no Rio Paraibuna
+  [/^UHE (Barramento|Jusante)$/, 'Rio Paraibuna'],
+  [/^UHE Santa Branca (Barramento|Jusante)$/, 'Rio Paraíba do Sul'],
+  [/^UHE Jaguari (Barramento|Jusante)$/, 'Rio Jaguari'],
+  [/^UHE Funil Montante\b/, 'Rio Paraíba do Sul'],
+  // PCH Queluz e PCH Lavrinhas, as duas no Paraíba do Sul
+  [/^PCH (Barramento|Jusante)$/, 'Rio Paraíba do Sul'],
+];
+const PARADAS = /^(Est\.?|Estrada|Foz|Jusante|Montante|Barragem|Barramento|Ponte|Passarela|Captação|Várzea|Jardim|Piquete|Fazenda|em|E\d-\d+|\d.*)$/i;
+
+export function corpoHidrico(nome: string, cidade = ''): string {
+  // o local entre parênteses ("Jacareí (Rio Paraíba do Sul)"); sem parênteses, o nome todo
+  const local = (nome.match(/\(([^()]*)\)\s*$/)?.[1] ?? nome).trim();
+  const m = local.match(/\b(Rio|Ribeirão|Córrego)\s+([^-–(),]+)/);
+  if (m) {
+    const palavras: string[] = [];
+    for (const w of m[2]!.trim().split(/\s+/)) {
+      if (PARADAS.test(w)) break;
+      palavras.push(w);
+    }
+    while (palavras.length && /^(de|do|da|dos|das)$/i.test(palavras.at(-1)!)) palavras.pop();
+    if (palavras.length) {
+      const rio = `${m[1]} ${palavras.join(' ')}`;
+      // "Rio Paraíba" na UGRHI 02 é o Paraíba do Sul (Captação Rio Paraíba, em São José dos Campos)
+      return rio === 'Rio Paraíba' ? 'Rio Paraíba do Sul' : rio;
+    }
+  }
+  // posto de barragem (os nomes "UHE Barramento"/"UHE Jusante" não dizem a usina: vale o município)
+  for (const [re, rio] of BARRAGENS) {
+    if (!re.test(local)) continue;
+    if (/^UHE (Barramento|Jusante)$/.test(local) && cidade !== 'Paraibuna') continue;
+    return rio;
+  }
+  return '';
+}
+
+/** Posto fluviométrico candidato (cadastro do SIBH) com o corpo hídrico. */
+export type PostoParaiba = { id: number; prefixo: string; nome: string; cidade: string; corpo: string };
+
+export type LinhaPonto = PostoParaiba & {
+  nivel: number | null;
+  /** instante da leitura atual (ISO) */
+  lidoEm: string | null;
+  atrasado: boolean;
+  /** null: sem leitura ou sem cota */
+  situacao: Situacao | null;
+  cotaRef: { rotulo: string; valor: number } | null;
+  /** nível atual − cota de referência (m) */
+  diferenca: number | null;
+  /** nível atual − leitura de 1 h antes (m) */
+  variacao1h: number | null;
+  tendencia: Tendencia | null;
+};
+
+/** Linha de um posto: leitura até a referência, classificação pelas cotas, diferença para a cota e tendência em 1 h. */
+export function linhaPonto(p: PostoParaiba, med: Medicao[] | null, cotas: Cotas | null, ref: number): LinhaPonto {
+  const serie = serieDoPosto(med, p.id);
+  const atual = ultima(serie, ref);
+  const antes = atual ? maisProxima(serie, atual.em - HORA, TOLERANCIA_1H) : null;
+  const variacao = dif(atual?.nivel ?? null, antes?.nivel ?? null);
+  const comCotas = temCotas(cotas) ? cotas : null;
+  const situacao = atual && comCotas ? classificar(atual.nivel, comCotas) : null;
+  const cotaRef = cotaReferencia(atual?.nivel ?? null, comCotas, situacao);
+  return {
+    ...p,
+    nivel: atual ? arred(atual.nivel, 2) : null,
+    lidoEm: atual ? new Date(atual.em).toISOString() : null,
+    atrasado: !!atual && ref - atual.em > ATRASO_MS,
+    situacao,
+    cotaRef,
+    diferenca: atual && cotaRef ? dif(atual.nivel, cotaRef.valor) : null,
+    variacao1h: variacao,
+    tendencia: tendencia(variacao),
+  };
+}
+
+/** Ordem da tabela: extravasamento, emergência, alerta e atenção; no mesmo estado, a maior diferença primeiro. */
+const ORDEM: Situacao[] = ['EXTRAVASAMENTO', 'EMERGÊNCIA', 'ALERTA', 'ATENÇÃO'];
+export const acimaDaCota = (l: LinhaPonto) => l.situacao !== null && l.situacao !== 'NORMAL';
+export const ordenarPontos = (ls: LinhaPonto[]) =>
+  [...ls].sort((a, b) => ORDEM.indexOf(a.situacao!) - ORDEM.indexOf(b.situacao!) || (b.diferenca ?? 0) - (a.diferenca ?? 0) || a.prefixo.localeCompare(b.prefixo));
+
+export type Pontos = Coleta & {
+  /** só os postos em atenção ou acima, na ordem da tabela */
+  linhas: LinhaPonto[];
+  /** postos telemétricos da UGRHI com alguma cota de referência no SIBH */
+  comCota: number;
+  /** desses, os com leitura até a referência (de até 12 h antes) */
+  comLeitura: number;
+  /** prefixos dos postos com cota sem leitura nas 12 h antes da referência */
+  semLeitura: string[];
+};
+
+/** O que foi coletado, por seção (cada uma atualizada à parte). */
+export type DadosSumario = {
+  hidromet?: Hidromet;
+  estruturas?: Estruturas;
+  pontos?: Pontos;
+};

@@ -52,6 +52,12 @@ export const TIPOS_PUBLICOS = {
     descricao: 'Sumários executivos do Sistema Cantareira: operação dos reservatórios, descargas e condições dos postos a jusante nas bacias PCJ.',
     tipos: ['sumario-cantareira'],
   },
+  // Feito em /acesso/sumario_paraiba (Sala Vale do Paraíba); o PDF é cadastrado e publicado como os outros sumários.
+  'paraiba-do-sul': {
+    titulo: 'Sumário Executivo Rio Paraíba do Sul',
+    descricao: 'Sumários executivos do Rio Paraíba do Sul: chuva e previsão na UGRHI 02, reservatórios e usinas da bacia e pontos acima das cotas de referência.',
+    tipos: ['sumario-paraiba'],
+  },
 } as const;
 
 export type TipoPublico = keyof typeof TIPOS_PUBLICOS;

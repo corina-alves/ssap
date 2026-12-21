@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
+import { recolher } from '@/components/acesso/sumario-documento';
 import type { PostoJusante, ReferenciaPae } from '@/conteudo/sumario-cantareira';
 import type { DadosSumario } from '@/lib/boletins-sala/sumario-cantareira-regras';
 import { atualizarAcao, diagramaAcao, referenciaAcao, salvarEdicoesAcao, type Resultado } from './actions';
@@ -30,20 +31,6 @@ type Props = {
 };
 
 const paraCampo = (ms: number) => new Date(ms - 3 * 3_600_000).toISOString().slice(0, 16);
-
-/** O que difere das APIs em cada trecho editável (vazio = volta ao valor das APIs). */
-function recolher(raiz: HTMLElement): Record<string, string> {
-  const saida: Record<string, string> = {};
-  for (const el of raiz.querySelectorAll<HTMLElement>('[data-k]')) {
-    const k = el.dataset.k!;
-    const texto = el.innerText
-      .replace(/ /g, ' ')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-    if (texto && texto !== (el.dataset.auto ?? '').trim()) saida[k] = texto;
-  }
-  return saida;
-}
 
 export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editavel, postosAtuais, postosDisponiveis, paeAtual }: Props) {
   const caixa = useRef<HTMLDivElement>(null);

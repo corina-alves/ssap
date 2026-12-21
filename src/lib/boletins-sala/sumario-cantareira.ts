@@ -53,14 +53,19 @@ export const FONTE_SSD = 'Sistema Produtor/Sabesp';
 /** Referência recente (o dado ainda pode chegar): cache curto; referência passada: o período já fechou. */
 const ttl = (ref: number) => (Date.now() - ref < 2 * HORA ? 300 : 86_400);
 
-const coleta = (fonte: string, ok = true, mensagem?: string): Coleta => ({
+/** Coleta de uma seção: a fonte, a hora e se deu certo (também do sumário do Paraíba do Sul). */
+export const coleta = (fonte: string, ok = true, mensagem?: string): Coleta => ({
   fonte,
   coletadoEm: new Date().toISOString(),
   ok,
   ...(mensagem ? { mensagem } : {}),
 });
 
-async function comPrazo<T extends Coleta>(p: Promise<T>, fonte: string, vazio: Omit<T, keyof Coleta>): Promise<T> {
+/**
+ * A seção com prazo (PRAZO_MS): fonte lenta ou fora sai como indisponível, com a
+ * mensagem, sem segurar a tela. `registro`: o nome no log (o sumário que chamou).
+ */
+export async function comPrazo<T extends Coleta>(p: Promise<T>, fonte: string, vazio: Omit<T, keyof Coleta>, registro = 'sumario_cantareira_fonte'): Promise<T> {
   let espera: ReturnType<typeof setTimeout> | undefined;
   const limite = new Promise<T>((ok) => {
     espera = setTimeout(
@@ -73,7 +78,7 @@ async function comPrazo<T extends Coleta>(p: Promise<T>, fonte: string, vazio: O
     );
   });
   const resultado = p.catch((e): T => {
-    log.warn('sumario_cantareira_fonte', { fonte, erro: erroSeguro(e) });
+    log.warn(registro, { fonte, erro: erroSeguro(e) });
     return {
       ...coleta(fonte, false, `${fonte} indisponível no momento.`),
       ...vazio,

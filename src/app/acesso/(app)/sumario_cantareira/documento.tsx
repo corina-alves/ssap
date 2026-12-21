@@ -1,6 +1,23 @@
 'use client';
 
-import { createContext, createElement, useContext } from 'react';
+import {
+  Aviso,
+  Cabecalho,
+  classeSituacao,
+  dataHoraBr,
+  diaBr,
+  Ed,
+  Edicao,
+  fmt,
+  fmtSinal,
+  Observacao,
+  quando,
+  SITUACAO,
+  TENDENCIA,
+  TituloSecao,
+  type Acoes,
+  type Edicoes,
+} from '@/components/acesso/sumario-documento';
 import {
   emControleDeCheias,
   ESQUEMA_IMAGEM,
@@ -27,73 +44,11 @@ import { DiagramaSumario } from './diagrama';
  * que vem das APIs: cada célula ou texto tem uma chave (data-k) e o valor das
  * APIs (data-auto); o editor (editor.tsx) recolhe o que o operador mudou. Os
  * botões, as marcas de etapa e a configuração dos postos não vão para o PDF.
+ * As peças genéricas (Ed, cabeçalho, títulos, formatos) estão em
+ * components/acesso/sumario-documento.tsx (as mesmas do sumário do Paraíba do Sul).
  */
-
-type Edicoes = Record<string, string>;
-const Edicao = createContext<{ edicoes: Edicoes; editavel: boolean }>({
-  edicoes: {},
-  editavel: false,
-});
-
-type Tag = 'td' | 'span' | 'div' | 'p' | 'li' | 'h1' | 'h2';
-
-/**
- * Trecho editável: mostra a edição do operador (se houver) ou o valor das APIs.
- * Célula vazia no rascunho mostra a `dica` (só na tela).
- */
-function Ed({ k, auto = '', tag = 'span', className, dica, titulo }: { k: string; auto?: string; tag?: Tag; className?: string; dica?: string; titulo?: string }) {
-  const { edicoes, editavel } = useContext(Edicao);
-  const editado = Object.hasOwn(edicoes, k);
-  return createElement(
-    tag,
-    {
-      'data-k': k,
-      'data-auto': auto,
-      'data-dica': editavel ? dica : undefined,
-      contentEditable: editavel || undefined,
-      suppressContentEditableWarning: true,
-      className: [className, editado && 'is-editado'].filter(Boolean).join(' ') || undefined,
-      title: editado ? `Editado (valor das APIs: ${auto || 'vazio'}). Apague o texto para voltar a ele.` : titulo,
-    },
-    editado ? edicoes[k] : auto,
-  );
-}
-
-// ---------------------------------------------------------------- formato
 
 const HORA = 3_600_000;
-const nf = (n: number, casas: number) =>
-  n.toLocaleString('pt-BR', {
-    minimumFractionDigits: casas,
-    maximumFractionDigits: casas,
-  });
-const fmt = (n: number | null | undefined, casas = 2, sufixo = '') => (n == null ? '—' : `${nf(n, casas)}${sufixo}`);
-const fmtSinal = (n: number | null | undefined, casas = 2, sufixo = '') => (n == null ? '—' : `${n > 0 ? '+' : ''}${nf(n, casas)}${sufixo}`);
-const dataHoraBr = (ms: number) => {
-  const c = new Date(ms - 3 * HORA).toISOString();
-  return `${c.slice(8, 10)}/${c.slice(5, 7)}/${c.slice(0, 4)} ${c.slice(11, 16)}`;
-};
-const quando = (iso: string | null | undefined) => (iso ? dataHoraBr(Date.parse(iso)) : '—');
-const diaBr = (d: string) => d.split('-').reverse().join('/');
-
-const TENDENCIA = {
-  subida: '↑ Subida',
-  queda: '↓ Queda',
-  estavel: '→ Estável',
-} as const;
-const SITUACAO: Record<string, string> = {
-  NORMAL: 'Normal',
-  ATENÇÃO: 'Atenção',
-  ALERTA: 'Alerta',
-  EMERGÊNCIA: 'Emergência',
-  EXTRAVASAMENTO: 'Extravasamento',
-};
-
-/** Classe da célula de classificação pelo texto (o do operador, se ele mudou). */
-const classeSituacao = (texto: string) => {
-  const t = texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  return ['extravasamento', 'emergencia', 'alerta', 'atencao', 'normal'].find((s) => t.includes(s)) ?? 'sem';
-};
 
 const classificacao = (p: LinhaPosto) => (p.nivel === null ? 'Sem dado' : p.situacao ? SITUACAO[p.situacao]! : 'Sem cota de referência');
 
@@ -125,77 +80,6 @@ function pontosRadarTexto(a: AreaChuva): string {
   const com = ps.filter((p) => p.mm !== null);
   const sem = ps.filter((p) => p.mm === null);
   return `${com.map((p) => `${nome(p.nome)} ${fmt(p.mm, 1, ' mm')}`).join(', ') || 'nenhum com leitura'} (${com.length} de ${ps.length} com leitura${sem.length ? `; sem leitura: ${sem.map((p) => nome(p.nome)).join(', ')}` : ''})`;
-}
-
-// ---------------------------------------------------------------- peças
-
-type Acoes = { aoAtualizar?: (secao: string) => void; aoVerDiagrama?: (campo: string) => void; ocupado: boolean };
-
-/** Título de seção (editável) com o botão de atualizar a seção, só na tela. */
-function TituloSecao({ k, texto, secao, acoes, leve }: { k: string; texto: string; secao?: string; acoes: Acoes; leve?: string }) {
-  return (
-    <div className="sc-sec-linha">
-      <h2 className="sc-sec">
-        <Ed k={k} auto={texto} />
-        {leve && (
-          <>
-            {' '}
-            <Ed k={`${k}.leve`} auto={leve} className="sc-sec-leve" />
-          </>
-        )}
-      </h2>
-      {secao && acoes.aoAtualizar && (
-        <button
-          type="button"
-          className="sc-btn-secao sem-imprimir"
-          onClick={() => acoes.aoAtualizar!(secao)}
-          disabled={acoes.ocupado}
-          title="Busca de novo nas APIs só esta seção; o que você editou fica"
-        >
-          <i className="bi bi-arrow-repeat" /> Atualizar dados da API
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** O texto que vale num trecho (o do operador ou o das APIs), sem edição: as cópias do cabeçalho nas outras folhas. */
-function Repete({ k, auto, tag = 'span', className }: { k: string; auto: string; tag?: Tag; className?: string }) {
-  const { edicoes } = useContext(Edicao);
-  return createElement(tag, { className }, Object.hasOwn(edicoes, k) ? edicoes[k] : auto);
-}
-
-/**
- * Cabeçalho do sumário (título, operação, situação geral com a referência e o
- * logo), em todas as folhas. Edita-se o da primeira; as outras repetem o texto
- * dele (aparecem atualizadas ao salvar).
- */
-function Cabecalho({ referenciaMs, copia }: { referenciaMs: number; copia?: boolean }) {
-  const T = copia ? Repete : Ed;
-  return (
-    <header className="sc-header">
-      <div>
-        <T k="cab.titulo" tag="h1" auto="SUMÁRIO EXECUTIVO" />
-        <T k="cab.sub" tag="div" className="sc-subtitulo" auto="OPERAÇÃO DE CONTROLE DE CHEIAS" />
-        <div className="sc-situacao-geral">
-          SITUAÇÃO GERAL | <T k="cab.data" auto={`${dataHoraBr(referenciaMs).replace(' ', ' – ')} horas`} className="sc-data" />
-        </div>
-      </div>
-      <div className="sc-logo">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/legado/logo/spaguas.png" alt="SP ÁGUAS" />
-      </div>
-    </header>
-  );
-}
-
-/** Observação livre do operador, logo abaixo da tabela (vazia não sai no PDF); `auto`: o texto padrão, quando a seção tem um. */
-const Observacao = ({ k, auto }: { k: string; auto?: string }) => <Ed k={k} auto={auto} tag="div" className="sc-obs" dica="Clique para escrever uma observação (opcional)" />;
-
-/** Aviso de seção indisponível ou parcial (fica no documento: indisponibilidade também é informação). */
-function Aviso({ k, mensagem, coletada }: { k: string; mensagem?: string; coletada: boolean }) {
-  if (coletada && !mensagem) return null;
-  return <Ed k={k} tag="p" className="sc-aviso" auto={coletada ? mensagem : 'Seção ainda não coletada: use Atualizar dados da API.'} />;
 }
 
 // ---------------------------------------------------------------- documento
