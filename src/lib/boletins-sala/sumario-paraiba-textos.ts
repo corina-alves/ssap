@@ -1,6 +1,7 @@
-import { DIAS_VARIACAO } from '@/conteudo/sumario-paraiba';
+import { DIAS_VARIACAO, localDoPosto } from '@/conteudo/sumario-paraiba';
 import { juntar, juntarItens, nf, quandoTexto, sinal } from './sumario-cantareira-textos';
-import { localDoPosto, type DadosSumario, type LinhaEstrutura, type LinhaPonto, type Situacao } from './sumario-paraiba-regras';
+// só tipos: as regras levam o acesso ao banco (sumario-automatico-tp), e este texto roda no navegador
+import type { DadosSumario, LinhaEstrutura, LinhaPonto, Situacao } from './sumario-paraiba-regras';
 
 /**
  * Diagnóstico executivo do Sumário Executivo do Rio Paraíba do Sul (item 7 do

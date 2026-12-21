@@ -20,8 +20,8 @@ import {
   type Edicoes,
 } from '@/components/acesso/sumario-documento';
 import { DiagramaSumario } from '@/app/acesso/(app)/sumario_cantareira/diagrama';
-import { aplica, DIAS_VARIACAO, ESQUEMA_IMAGEM, ESTRUTURAS, TIPOS_ESTRUTURA, type ColunaEstrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
-import { localDoPosto, type ChuvaPeriodo, type DadosSumario, type LinhaEstrutura, type LinhaPonto, type PrevisaoPeriodo } from '@/lib/boletins-sala/sumario-paraiba-regras';
+import { aplica, DIAS_VARIACAO, ESQUEMA_IMAGEM, ESTRUTURAS, localDoPosto, TIPOS_ESTRUTURA, type ColunaEstrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
+import type { ChuvaPeriodo, DadosSumario, LinhaEstrutura, LinhaPonto, PrevisaoPeriodo } from '@/lib/boletins-sala/sumario-paraiba-regras';
 import { textosDiagnostico } from '@/lib/boletins-sala/sumario-paraiba-textos';
 
 /**
@@ -62,9 +62,22 @@ type Props = {
   edicoes: Edicoes;
   editavel: boolean;
   acoes: Acoes;
+  /** seções esperando as APIs (só na tela: "Buscando nas APIs…" na caixa delas) */
+  carregando?: readonly string[];
 };
 
-export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes }: Props) {
+/** Só na tela: a seção esperando as APIs (o resto da página já está pronto). */
+function Buscando({ ativo }: { ativo: boolean }) {
+  if (!ativo) return null;
+  return (
+    <p className="sc-etapa sem-imprimir" role="status">
+      <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" /> Buscando nas APIs…
+    </p>
+  );
+}
+
+export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes, carregando = [] }: Props) {
+  const buscando = (secao: string) => carregando.includes(secao);
   const { hidromet, estruturas, pontos, diagrama } = dados;
   const chuva: ChuvaPeriodo[] = hidromet?.chuva ?? [];
   const previsao: PrevisaoPeriodo[] = hidromet?.previsao ?? [];
@@ -124,6 +137,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           )}
 
           <TituloSecao k="titulo.hidromet" texto="CONDIÇÕES HIDROLÓGICAS — UGRHI 02" secao="hidromet" acoes={acoes} />
+          <Buscando ativo={buscando('hidromet')} />
           <table className="sc-tabela sc-tabela--hidromet">
             <thead>
               <tr>
@@ -162,7 +176,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             className="sc-nota"
             auto={`Chuva observada: média dos pluviômetros telemétricos da UGRHI 02 no SIBH — SP Águas com leitura válida no período até a referência (posto sem leitura fica fora da média e não conta como zero). Chuva prevista: Open-Meteo, média de 12 pontos nos municípios da UGRHI 02, a partir da hora da referência (em itálico, previsão).`}
           />
-          <Aviso k="hidromet.aviso" mensagem={hidromet?.mensagem} coletada={!!hidromet} />
+          {!buscando('hidromet') && <Aviso k="hidromet.aviso" mensagem={hidromet?.mensagem} coletada={!!hidromet} />}
           <Observacao k="obs:hidromet" />
         </section>
 
@@ -170,6 +184,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
         <section className="sc-page">
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
           <TituloSecao k="titulo.estruturas" texto="SITUAÇÃO DOS RESERVATÓRIOS E USINAS" secao="estruturas" acoes={acoes} />
+          <Buscando ativo={buscando('estruturas')} />
           <table className="sc-tabela sc-tabela--estruturas">
             <thead>
               {/* data do dado: o ONS só dá o dia (médias diárias, sem hora) */}
@@ -251,10 +266,11 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             className="sc-nota"
             auto={`Fonte: ONS — Dados abertos (dados hidrológicos dos reservatórios, médias diárias${dataOns ? `; dado de ${diaBr(dataOns)}` : ''}; o ONS publica até o dia anterior e ainda pode revisar os valores). Paraibuna/Paraitinga: um reservatório só no ONS, interligado por canal. Variação em ${DIAS_VARIACAO} dias: volume útil do dia menos o de ${DIAS_VARIACAO} dias antes, em pontos percentuais. "—": não se aplica (usina a fio d'água sem volume útil; usinas de bombeamento sem variação de volume); "${SEM}": sem dado no ONS.${santaCecilia?.transferida != null ? ` Vazão bombeada em Santa Cecília para o Guandu: ${fmt(santaCecilia.transferida, 1)} m³/s.` : ''}`}
           />
-          <Aviso k="estruturas.aviso" mensagem={estruturas?.mensagem} coletada={!!estruturas} />
+          {!buscando('estruturas') && <Aviso k="estruturas.aviso" mensagem={estruturas?.mensagem} coletada={!!estruturas} />}
           <Observacao k="obs:estruturas" />
 
           <TituloSecao k="titulo.pontos" texto="PONTOS ACIMA DAS COTAS DE REFERÊNCIA" secao="pontos" acoes={acoes} />
+          <Buscando ativo={buscando('pontos')} />
           <table className="sc-tabela sc-tabela--postos">
             <thead>
               <tr>
@@ -332,7 +348,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             className="sc-nota"
             auto={`Postos fluviométricos telemétricos da UGRHI 02 no SIBH — SP Águas com cotas de referência (atenção, alerta, emergência e extravasamento; as mesmas do Chuva Agora)${pontos ? `: ${pontos.comCota} postos, ${pontos.comLeitura} com leitura${pontos.semLeitura.length ? ` (sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')})` : ''}` : ''}. Nível: última leitura até a referência (de até 12 h antes); diferença: nível menos a cota do estado atual; tendência: variação do nível na última hora. Corpo hídrico: pelo nome do posto no SIBH ("—": não identificado).`}
           />
-          <Aviso k="pontos.aviso" mensagem={pontos?.mensagem} coletada={!!pontos} />
+          {!buscando('pontos') && <Aviso k="pontos.aviso" mensagem={pontos?.mensagem} coletada={!!pontos} />}
           <Observacao k="obs:pontos" />
         </section>
 
@@ -340,11 +356,12 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
         <section className="sc-page sc-page--paisagem sp-folha-diagrama">
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
           <TituloSecao k="titulo.diagrama" texto="DIAGRAMA UNIFILAR SIMPLIFICADO — TRECHO PAULISTA, FUNIL E SANTA CECÍLIA" secao="diagrama" acoes={acoes} />
+          <Buscando ativo={buscando('diagrama')} />
           {diagrama && (
             <DiagramaSumario chave="paraiba" data={diagrama.data} valores={diagrama.valores} instanteMs={Date.parse(diagrama.instante)} ocupado={acoes.ocupado} />
           )}
           <Ed k="diagrama.legenda" tag="p" className="sc-nota" auto={legendaDiagrama} />
-          <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />
+          {!buscando('diagrama') && <Aviso k="diagrama.aviso" mensagem={diagrama?.mensagem} coletada={!!diagrama} />}
           <div className="sc-bloco-final">
             <TituloSecao k="titulo.diagnostico" texto="DIAGNÓSTICO EXECUTIVO" acoes={acoes} />
             <div className="sc-diagnostico">

@@ -1,41 +1,83 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
-import { recolher } from '@/components/acesso/sumario-documento';
+import { recolher, type Edicoes } from '@/components/acesso/sumario-documento';
+import { ehSecao, SECOES, type Secao } from '@/conteudo/sumario-paraiba';
 import type { DadosSumario } from '@/lib/boletins-sala/sumario-paraiba-regras';
-import { atualizarAcao, referenciaAcao, salvarEdicoesAcao, type Resultado } from './actions';
 import { DocumentoSumario } from './documento';
 
 /**
- * Editor do Sumário Executivo do Rio Paraíba do Sul, como o do Sistema
- * Cantareira: barra no topo (Trocar referência, Atualizar dados da API, Salvar
- * alterações, Gerar PDF, Desfazer edições) e o documento todo editável. O que
- * o operador mudou é recolhido pelas chaves (data-k) e gravado no sumário; o
- * que veio das APIs fica gravado à parte. Gerar PDF salva antes (se preciso) e
- * imprime só as folhas, em A4.
+ * Editor do Sumário Executivo do Rio Paraíba do Sul, como os sumários do
+ * Tietê–Pinheiros e do Ribeira: nada é guardado. Ao abrir, cada seção busca
+ * os dados da referência nas APIs (rota api/acesso/sumario_paraiba/secao, as
+ * quatro ao mesmo tempo, cada caixa no seu tempo); o operador edita na tela,
+ * gera o PDF e o cadastra como boletim. As edições ficam só nesta tela: quem
+ * sai ou recarrega a página é avisado.
  */
 
-type Props = {
-  id: number;
-  referenciaMs: number;
-  /** muda a cada gravação: o documento é montado de novo com o que está no banco */
-  versao: number;
-  dados: DadosSumario;
-  edicoes: Record<string, string>;
-  editavel: boolean;
-};
-
+const TODAS = Object.keys(SECOES) as Secao[];
 const paraCampo = (ms: number) => new Date(ms - 3 * 3_600_000).toISOString().slice(0, 16);
 
-export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editavel }: Props) {
+/** Uma seção na referência; null + mensagem quando a rota falha (sessão expirada, sem permissão…). */
+async function buscarSecao(secao: Secao, ref: number, sinal: AbortSignal): Promise<{ dado: DadosSumario[Secao] | null; erro?: string }> {
+  try {
+    const r = await fetch(`/api/acesso/sumario_paraiba/secao?s=${secao}&ref=${ref}`, { cache: 'no-store', signal: sinal });
+    const corpo = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
+    if (r.ok && corpo) return { dado: corpo };
+    return { dado: null, erro: corpo?.erro ?? 'Sessão expirada? Recarregue a página.' };
+  } catch (e) {
+    if (sinal.aborted) throw e;
+    return { dado: null, erro: 'Sem resposta do servidor.' };
+  }
+}
+
+export function EditorSumario({ referenciaMs }: { referenciaMs: number }) {
+  const router = useRouter();
   const caixa = useRef<HTMLDivElement>(null);
+  const cancelar = useRef<AbortController | null>(null);
+  const [dados, setDados] = useState<DadosSumario>({});
+  const [edicoes, setEdicoes] = useState<Edicoes>({});
+  // muda a cada dado novo: o documento é montado de novo com as edições recolhidas (o que foi digitado fica)
+  const [versao, setVersao] = useState(0);
+  const [carregando, setCarregando] = useState<Secao[]>([]);
+  const [falhas, setFalhas] = useState<Partial<Record<Secao, string>>>({});
   const [sujo, setSujo] = useState(false);
-  const [ocupado, setOcupado] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null);
   const [referencia, setReferencia] = useState(() => paraCampo(referenciaMs));
 
-  // documento montado de novo (gravou): nada pendente
-  useEffect(() => setSujo(false), [versao]);
+  async function buscar(secoes: Secao[]) {
+    const ctl = (cancelar.current ??= new AbortController());
+    setCarregando((c) => [...new Set([...c, ...secoes])]);
+    await Promise.all(
+      secoes.map(async (s) => {
+        let r: Awaited<ReturnType<typeof buscarSecao>>;
+        try {
+          r = await buscarSecao(s, referenciaMs, ctl.signal);
+        } catch {
+          return; // página saiu (ou montou de novo): nada a fazer
+        }
+        if (caixa.current) setEdicoes(recolher(caixa.current));
+        if (r.dado) setDados((d) => ({ ...d, [s]: r.dado }));
+        setFalhas((f) => {
+          const { [s]: _antiga, ...resto } = f;
+          return r.erro ? { ...resto, [s]: r.erro } : resto;
+        });
+        setVersao((v) => v + 1);
+        setCarregando((c) => c.filter((x) => x !== s));
+      }),
+    );
+  }
+
+  // ao abrir: todas as seções, ao mesmo tempo
+  useEffect(() => {
+    void buscar(TODAS);
+    return () => {
+      cancelar.current?.abort();
+      cancelar.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- uma vez por referência (a página monta de novo ao trocar)
+  }, []);
+
   useEffect(() => {
     if (!sujo) return;
     const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -43,40 +85,18 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
     return () => window.removeEventListener('beforeunload', avisar);
   }, [sujo]);
 
-  async function rodar(rotulo: string, acao: () => Promise<Resultado>): Promise<boolean> {
-    setOcupado(rotulo);
-    setAviso(null);
-    try {
-      const r = await acao();
-      setAviso(r.erros.length ? { erro: true, texto: r.erros.join(' ') } : { erro: false, texto: r.mensagem ?? '' });
-      return !r.erros.length;
-    } catch {
-      setAviso({ erro: true, texto: 'Não foi possível concluir agora. Tente de novo em instantes.' });
-      return false;
-    } finally {
-      setOcupado(null);
-    }
-  }
+  const perder = () => !sujo || window.confirm('As edições desta tela não ficam guardadas e vão se perder. Continuar?');
 
-  const salvar = () => rodar('Salvando…', () => salvarEdicoesAcao(id, recolher(caixa.current!)));
-  /** Antes de buscar nas APIs ou imprimir: grava o que foi digitado. */
-  const salvarSePreciso = async () => !editavel || !sujo || (await salvar());
-
-  async function atualizar(secao: string) {
-    if (!(await salvarSePreciso())) return;
-    await rodar('Buscando nas APIs…', () => atualizarAcao(id, secao));
+  function trocarReferencia() {
+    if (!perder()) return;
+    setSujo(false);
+    router.push(`/acesso/sumario_paraiba?ref=${encodeURIComponent(referencia)}`);
   }
-  async function trocarReferencia() {
-    if (!(await salvarSePreciso())) return;
-    await rodar('Buscando nas APIs…', () => referenciaAcao(id, referencia));
-  }
-  async function gerarPdf() {
-    if (!(await salvarSePreciso())) return;
-    window.print();
-  }
-  async function desfazer() {
-    if (!window.confirm('Desfazer todas as edições deste sumário e voltar aos valores das APIs?')) return;
-    await rodar('Desfazendo…', () => salvarEdicoesAcao(id, {}));
+  function desfazer() {
+    if (!window.confirm('Desfazer todas as edições e voltar aos valores das APIs?')) return;
+    setEdicoes({});
+    setSujo(false);
+    setVersao((v) => v + 1);
   }
 
   /** Colar só o texto (sem a formatação de onde veio). */
@@ -86,42 +106,41 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
     document.execCommand('insertText', false, e.clipboardData.getData('text/plain'));
   }
 
+  const ocupado = carregando.length > 0;
+  const erros = Object.entries(falhas).map(([s, m]) => `${SECOES[s as Secao]}: ${m}`);
   return (
     <div className="sc-area">
       <div className="sc-barra sem-imprimir">
-        {editavel && (
-          <>
-            <label className="sc-barra-ref">
-              Referência
-              <input type="datetime-local" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="sc-b sc-b--neutro"
-              onClick={trocarReferencia}
-              disabled={!!ocupado || referencia === paraCampo(referenciaMs)}
-              title="Troca a referência e busca todos os dados de novo nela"
-            >
-              Trocar referência
-            </button>
-            <button type="button" className="sc-b sc-b--api" onClick={() => atualizar('todas')} disabled={!!ocupado} title="Busca de novo nas APIs todas as seções; o que você editou fica">
-              <i className="bi bi-arrow-repeat" /> Atualizar dados da API
-            </button>
-            <button type="button" className="sc-b sc-b--salvar" onClick={salvar} disabled={!!ocupado}>
-              <i className="bi bi-save" /> Salvar alterações
-            </button>
-          </>
-        )}
-        <button type="button" className="sc-b sc-b--pdf" onClick={gerarPdf} disabled={!!ocupado}>
+        <label className="sc-barra-ref">
+          Referência
+          <input type="datetime-local" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
+        </label>
+        <button
+          type="button"
+          className="sc-b sc-b--neutro"
+          onClick={trocarReferencia}
+          disabled={ocupado || referencia === paraCampo(referenciaMs)}
+          title="Busca todos os dados de novo na data e hora escolhidas"
+        >
+          Trocar referência
+        </button>
+        <button type="button" className="sc-b sc-b--api" onClick={() => void buscar(TODAS)} disabled={ocupado} title="Busca de novo nas APIs todas as seções; o que você editou fica">
+          <i className="bi bi-arrow-repeat" /> Atualizar dados da API
+        </button>
+        <button type="button" className="sc-b sc-b--pdf" onClick={() => window.print()} disabled={ocupado} title="Imprime as folhas em A4: salve como PDF e cadastre como boletim">
           <i className="bi bi-file-earmark-pdf" /> Gerar PDF
         </button>
-        {editavel && (
-          <button type="button" className="sc-b sc-b--limpar" onClick={desfazer} disabled={!!ocupado || !Object.keys(edicoes).length} title="Volta todos os campos aos valores das APIs">
-            Desfazer edições
-          </button>
-        )}
-        <span className={`sc-barra-status${aviso?.erro ? ' is-erro' : ''}`} role="status">
-          {ocupado ?? (aviso?.texto || (sujo ? 'Alterações não salvas.' : editavel ? 'Clique em qualquer campo do documento para editar.' : 'Sumário emitido: só leitura.'))}
+        <button type="button" className="sc-b sc-b--limpar" onClick={desfazer} disabled={ocupado || (!sujo && !Object.keys(edicoes).length)} title="Volta todos os campos aos valores das APIs">
+          Desfazer edições
+        </button>
+        <span className={`sc-barra-status${erros.length ? ' is-erro' : ''}`} role="status">
+          {ocupado
+            ? 'Buscando nas APIs…'
+            : erros.length
+              ? erros.join(' ')
+              : sujo
+                ? 'As edições ficam só nesta tela: gere o PDF antes de sair.'
+                : 'Clique em qualquer campo do documento para editar. Nada é guardado: gere o PDF e cadastre-o como boletim.'}
         </span>
       </div>
       <div ref={caixa} key={versao} onInput={(e) => (e.target as HTMLElement).closest('[data-k]') && setSujo(true)} onPaste={colar}>
@@ -129,8 +148,9 @@ export function EditorSumario({ id, referenciaMs, versao, dados, edicoes, editav
           referenciaMs={referenciaMs}
           dados={dados}
           edicoes={edicoes}
-          editavel={editavel}
-          acoes={{ aoAtualizar: editavel ? (s) => void atualizar(s) : undefined, ocupado: !!ocupado }}
+          editavel
+          carregando={carregando}
+          acoes={{ aoAtualizar: (s) => ehSecao(s) && void buscar([s]), ocupado }}
         />
       </div>
     </div>

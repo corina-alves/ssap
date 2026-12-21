@@ -65,6 +65,9 @@ export const ESTRUTURAS: Estrutura[] = [
   { ons: 'PBVIG', nome: nomeOns('PBVIG'), tipo: 'bombeamento' },
 ];
 
+/** Local do posto como no SIBH, sem o município na frente ("São Luiz do Paraitinga (Rio Paraitinga - Passarela)" → "Rio Paraitinga - Passarela"). (na tela e no diagnóstico; aqui, e não nas regras, que levam o acesso ao banco) */
+export const localDoPosto = (nome: string) => nome.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || nome;
+
 /** Dias da variação de volume da tabela (o volume do dia menos o de 7 dias antes). */
 export const DIAS_VARIACAO = 7;
 

@@ -150,9 +150,6 @@ export function corpoHidrico(nome: string, cidade = ''): string {
   return '';
 }
 
-/** Local do posto como no SIBH, sem o município na frente ("São Luiz do Paraitinga (Rio Paraitinga - Passarela)" → "Rio Paraitinga - Passarela"). */
-export const localDoPosto = (nome: string) => nome.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || nome;
-
 /** Posto fluviométrico candidato (cadastro do SIBH) com o corpo hídrico. */
 export type PostoParaiba = { id: number; prefixo: string; nome: string; cidade: string; corpo: string };
 

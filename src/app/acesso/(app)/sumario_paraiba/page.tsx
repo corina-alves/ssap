@@ -1,36 +1,42 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+// o diagrama unifilar usa os estilos do painel (classes un-*); o visual dos sumários executivos (classes sc-*) e o que é só deste
+import '@/styles/acesso/painel-interativo.css';
+import '@/styles/acesso/sumario-cantareira.css';
+import '@/styles/acesso/sumario-paraiba.css';
 import { Cabecalho } from '@/components/acesso/pecas';
 import { idTipoBoletim } from '@/lib/acesso/api';
-import { listarSumarios, PERMISSAO_SUMARIO_PARAIBA, SALA_SUMARIO_PARAIBA, TIPO_SUMARIO_PARAIBA } from '@/lib/acesso/sumario-paraiba';
+import { PERMISSAO_SUMARIO_PARAIBA, SALA_SUMARIO_PARAIBA, TIPO_SUMARIO_PARAIBA } from '@/lib/acesso/sumario-paraiba';
 import { exigirSala } from '@/lib/auth/acl';
-import { dataHoraBr } from '@/lib/boletins-sala/sumario-cantareira-regras';
-import { NovoSumario } from './componentes';
+import { lerReferencia } from '@/lib/boletins-sala/sumario-cantareira-regras';
+import { EditorSumario } from './editor';
 
 export const metadata: Metadata = {
   title: 'Sumário Executivo — Rio Paraíba do Sul',
 };
 
-const STATUS: Record<string, [string, string]> = {
-  rascunho: ['Rascunho', 'text-bg-secondary'],
-  emitido: ['Emitido', 'text-bg-info'],
-  publicado: ['Publicado', 'text-bg-success'],
-  arquivado: ['Arquivado', 'text-bg-light'],
-};
+const HORA = 3_600_000;
 
 /**
- * Sumário Executivo do Rio Paraíba do Sul (Sala de Situação Vale do Paraíba):
- * novo sumário numa data e hora de referência e o histórico dos já feitos.
+ * Sumário Executivo do Rio Paraíba do Sul (Sala de Situação Vale do Paraíba),
+ * como os do Tietê–Pinheiros e do Ribeira: nada é guardado. A página abre na
+ * última hora cheia (ou na referência de ?ref=AAAA-MM-DDTHH:MM, Brasília), cada
+ * seção busca os dados nas APIs, o operador edita, gera o PDF e o cadastra como
+ * boletim (Cadastrar PDF como boletim).
  */
-export default async function SumariosParaiba() {
+export default async function SumarioParaiba({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const sala = await exigirSala(SALA_SUMARIO_PARAIBA, PERMISSAO_SUMARIO_PARAIBA);
-  const [lista, idTipo] = await Promise.all([listarSumarios(sala.id), idTipoBoletim(sala.id, TIPO_SUMARIO_PARAIBA)]);
+  const [{ ref: campo }, idTipo] = await Promise.all([searchParams, idTipoBoletim(sala.id, TIPO_SUMARIO_PARAIBA)]);
+  const agora = Date.now();
+  const pedida = typeof campo === 'string' ? lerReferencia(campo) : null;
+  // referência no futuro (ou inválida) volta para a última hora cheia
+  const ref = pedida !== null && pedida <= agora + 5 * 60_000 ? pedida : Math.floor(agora / HORA) * HORA;
   const hrefSala = `/acesso/salas/sala?s=${sala.slug}`;
   return (
     <>
       <Cabecalho
         titulo="Sumário Executivo — Rio Paraíba do Sul"
-        subtitulo="Chuva e previsão na UGRHI 02, reservatórios e usinas da bacia e pontos acima das cotas de referência. Os dados vêm das APIs na data e hora escolhidas e ficam gravados no sumário."
+        subtitulo="Chuva e previsão na UGRHI 02, reservatórios e usinas da bacia, pontos acima das cotas de referência e diagrama. Os dados vêm das APIs na data e hora de referência; nada é guardado: edite, gere o PDF e cadastre-o como boletim."
         trilha={[
           ['Início', '/acesso'],
           [sala.sigla || sala.nome, hrefSala],
@@ -56,52 +62,8 @@ export default async function SumariosParaiba() {
           </>
         }
       />
-      <div className="acesso-card mb-3">
-        <NovoSumario />
-      </div>
-      <div className="acesso-card">
-        <h2 className="h6 mb-3">Histórico</h2>
-        {lista.length === 0 ? (
-          <p className="text-secondary small mb-0">Nenhum sumário ainda.</p>
-        ) : (
-          <div className="table-responsive">
-            <table className="table table-sm align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>Referência</th>
-                  <th>Situação</th>
-                  <th>Elaborado por</th>
-                  <th>Última alteração</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((s) => {
-                  const [rotulo, cor] = STATUS[s.status] ?? [s.status, 'text-bg-secondary'];
-                  return (
-                    <tr key={s.id}>
-                      <td>{dataHoraBr(s.referencia.getTime())}</td>
-                      <td>
-                        <span className={`badge ${cor}`}>{rotulo}</span>
-                      </td>
-                      <td>{s.criadoPor ?? '—'}</td>
-                      <td>
-                        {dataHoraBr(s.atualizadoEm.getTime())}
-                        {s.atualizadoPor ? ` · ${s.atualizadoPor}` : ''}
-                      </td>
-                      <td className="text-end">
-                        <Link className="btn btn-sm btn-outline-primary" href={`/acesso/sumario_paraiba/${s.id}`}>
-                          {s.status === 'rascunho' ? 'Abrir' : 'Ver'}
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {/* key: outra referência monta o editor de novo (dados e edições do zero) */}
+      <EditorSumario key={ref} referenciaMs={ref} />
     </>
   );
 }
