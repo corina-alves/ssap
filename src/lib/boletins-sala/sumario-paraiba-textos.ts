@@ -25,7 +25,7 @@ import type { DadosSumario, LinhaEstrutura, LinhaPonto, Referencias, Situacao } 
  */
 
 const mm = (v: number) => `${nf(v, 1)} mm`;
-const vazao = (v: number | null) => (v === null ? 's/d' : nf(v, 1));
+const vazao = (v: number | null) => (v === null ? '—' : nf(v, 1));
 const pct = (v: number) => `${nf(v, 2)}%`;
 /** "2026-12-20" → "20/12/2026" */
 const dia = (iso: string) => iso.split('-').reverse().join('/');

@@ -236,7 +236,7 @@ test('diagnóstico: um parágrafo por assunto, só com os dados (sem dado não v
   assert.match(t[0]!, /2,4 mm nas próximas 24 h \(previsão indisponível para as próximas 72 h\)/);
   assert.match(t[1]!, /médias diárias de 20\/12\/2026\), o volume útil está em 62,49% em Paraibuna\/Paraitinga, 100,00% em Jaguari e 67,71% em Funil, sem dado de volume em Santa Branca\./);
   assert.match(t[1]!, /subiu em Paraibuna\/Paraitinga \(\+4,37 p\.p\.\), caiu em Funil \(−3,11 p\.p\.\), e manteve-se em Jaguari \(sem dado para a variação em Santa Branca\)/);
-  assert.match(t[2]!, /Santa Branca s\/d \/ 31,0 m³\/s/);
+  assert.match(t[2]!, /Santa Branca — \/ 31,0 m³\/s/);
   assert.match(t[2]!, /Em Santa Cecília, sem dado da vazão bombeada para o Guandu, e a defluência para o Rio Paraíba do Sul, de 611,0 m³\/s\./);
   assert.match(t[2]!, /Sem dado do SSD para a transposição Jaguari → Atibainha \(o que não quer dizer que esteja parada\)/);
   assert.match(t[3]!, /^Dos 29 postos .* \(28 com leitura até a referência\), 3 estão acima das cotas de referência\. Em emergência: Rio X A1 \(A1, Cidade\), nível em subida\. Em alerta: .*Rio X C3 \(C3, Cidade\), sem tendência \(sem a leitura de 1 h antes\), última leitura às 09h do dia 21\/12\/2026\./);

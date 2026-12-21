@@ -29,11 +29,17 @@ import { textoReferencias, textosDiagnostico } from '@/lib/boletins-sala/sumario
  * sumários executivos da Sala (o do Sistema Cantareira, com as mesmas peças:
  * components/acesso/sumario-documento.tsx). Tudo é editável, mesmo o que vem
  * das APIs; os botões e as marcas de etapa não vão para o PDF. Falta de dado
- * sai como "sem dado" ("s/d" nas tabelas), nunca como zero ou normal; "—" é
- * só para o que não se aplica.
+ * sai como "—" nas tabelas e nos cartões (pedido da Sala, 21/12: tracinhos,
+ * como no diagrama) e "sem dado" nos textos, nunca como zero ou normal; nas
+ * tabelas o "—" também marca o que não se aplica, e as notas dizem isso.
  */
 
-const SEM = 's/d';
+const SEM = '—';
+
+/** Tendência em 1 h com as palavras do modelo da Sala (as da Defesa Civil). */
+const TENDENCIA_1H = { subida: 'Subindo', queda: 'Descendo', estavel: 'Estável' } as const;
+/** Classe da célula de situação pelo texto (o do operador, se ele mudou); "Extravas." é extravasamento. */
+const classeEstado = (texto: string) => (/extravas/i.test(texto) ? 'extravasamento' : classeSituacao(texto));
 
 const linhaVazia = (tipo: TipoEstrutura, nome: string, ons: string): LinhaEstrutura => ({
   ons,
@@ -84,8 +90,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   const c3 = chuva.find((c) => c.horas === 3);
   const c24 = chuva.find((c) => c.horas === 24);
   const p24 = previsao.find((p) => p.horas === 24);
-  /** Célula da chuva: "0,1 mm"; sem leitura válida ou previsão indisponível, "sem dado" (nunca 0); seção ainda não buscada, vazia. */
-  const mmCelula = (media: number | null | undefined) => (!hidromet ? '' : media == null ? 'sem dado' : `${fmt(media, 1)} mm`);
+  /** Célula da chuva: "0,1 mm"; sem leitura válida ou previsão indisponível, "—" (nunca 0); seção ainda não buscada, vazia. */
+  const mmCelula = (media: number | null | undefined) => (!hidromet ? '' : media == null ? SEM : `${fmt(media, 1)} mm`);
 
   // estruturas: as da coleta (ou as do modelo, ainda sem dado), agrupadas pelo tipo da tabela
   const linhas: LinhaEstrutura[] = estruturas?.linhas.length ? estruturas.linhas : ESTRUTURAS.map((e) => linhaVazia(e.tipo, e.nome, e.ons));
@@ -100,7 +106,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   const referencias = estruturas?.referencias;
   const textoRef = textoReferencias(referencias, linhas.find((l) => l.ons === 'PBPARA')?.dia ?? null);
 
-  /** Célula de valor: "—" quando a coluna não se aplica ao tipo; "s/d" quando se aplica e o ONS não informou; o dia entre parênteses quando é de antes do cabeçalho. */
+  /** Célula de valor: "—" quando a coluna não se aplica ao tipo e também quando se aplica e o ONS não informou; o dia entre parênteses quando é de antes do cabeçalho. */
   const valor = (l: LinhaEstrutura, coluna: ColunaEstrutura, casas: number) => {
     if (!aplica(l.tipo, coluna)) return '—';
     const v = l[coluna];
@@ -115,7 +121,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   /**
    * Cartões da seção 3: monitorados = postos com cota e com leitura até a referência, e quantos estão em cada
    * situação (somam os monitorados). Posto sem leitura não conta como normal: tem cartão à parte quando há.
-   * Seção ainda não buscada: vazio; SIBH sem resposta: "s/d" (nunca zero).
+   * Seção ainda não buscada: vazio; SIBH sem resposta: "—" (nunca zero).
    */
   const numPontos = (n: number | undefined) => (!pontos ? '' : pontos.ok && n !== undefined ? String(n) : SEM);
   const conta = (s: Situacao) => linhasPontos.filter((p) => p.situacao === s).length;
@@ -273,7 +279,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="estruturas.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Fonte: ONS — Dados abertos (dados hidrológicos dos reservatórios, médias diárias${dataOns ? `; dado de ${diaBr(dataOns)}` : ''}; o ONS publica até o dia anterior e ainda pode revisar os valores). Paraibuna/Paraitinga: um reservatório só no ONS, interligado por canal. Variação em ${DIAS_VARIACAO} dias: volume útil do dia menos o de ${DIAS_VARIACAO} dias antes, em pontos percentuais. "—": não se aplica (usina a fio d'água sem volume útil; usinas de bombeamento sem variação de volume); "${SEM}": sem dado no ONS.${santaCecilia?.transferida != null ? ` Vazão bombeada em Santa Cecília para o Guandu: ${fmt(santaCecilia.transferida, 1)} m³/s.` : ''}`}
+            auto={`Fonte: ONS — Dados abertos (dados hidrológicos dos reservatórios, médias diárias${dataOns ? `; dado de ${diaBr(dataOns)}` : ''}; o ONS publica até o dia anterior e ainda pode revisar os valores). Paraibuna/Paraitinga: um reservatório só no ONS, interligado por canal. Variação em ${DIAS_VARIACAO} dias: volume útil do dia menos o de ${DIAS_VARIACAO} dias antes, em pontos percentuais. "—": sem dado no ONS ou não se aplica (usina a fio d'água sem volume útil; usinas de bombeamento sem variação de volume).${santaCecilia?.transferida != null ? ` Vazão bombeada em Santa Cecília para o Guandu: ${fmt(santaCecilia.transferida, 1)} m³/s.` : ''}`}
           />
           {!buscando('estruturas') && <Aviso k="estruturas.aviso" mensagem={estruturas?.mensagem} coletada={!!estruturas} />}
           <Observacao k="obs:estruturas" />
@@ -330,7 +336,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="ref.fonte"
             tag="p"
             className="sc-nota"
-            auto={`As vazões mínimas da resolução são instantâneas, exceto o bombeamento para o Guandu (média diária); as defluências do ONS são médias diárias${dataOns ? ` (dado de ${diaBr(dataOns)})` : ''} e não comprovam atendimento instantâneo. Valores do ONS, os mesmos da seção 2; VU: volume útil; "—": não se aplica; "${SEM}": sem dado. Fonte: Resolução Conjunta ANA/DAEE/IGAM/INEA nº 1.382/2015 (Art. 1º, I e V, e Art. 2º).`}
+            auto={`As vazões mínimas da resolução são instantâneas, exceto o bombeamento para o Guandu (média diária); as defluências do ONS são médias diárias${dataOns ? ` (dado de ${diaBr(dataOns)})` : ''} e não comprovam atendimento instantâneo. Valores do ONS, os mesmos da seção 2; VU: volume útil; "—": sem dado ou não se aplica. Fonte: Resolução Conjunta ANA/DAEE/IGAM/INEA nº 1.382/2015 (Art. 1º, I e V, e Art. 2º).`}
           />
 
           <TituloSecao k="titulo.pontos" texto="3. SITUAÇÃO DOS PONTOS DE MONITORAMENTO" secao="pontos" acoes={acoes} />
@@ -343,63 +349,45 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               </div>
             ))}
           </div>
-          <Ed k="pontos.subtitulo" tag="p" className="sp-subtitulo" auto="PONTOS DO DIAGRAMA UNIFILAR E DEMAIS ACIMA DAS COTAS DE REFERÊNCIA" />
-          <table className="sc-tabela sc-tabela--postos">
+          <Ed k="pontos.subtitulo" tag="p" className="sp-subtitulo" auto="PONTOS ACIMA DAS COTAS DE REFERÊNCIA" />
+          {/* no modelo da Sala (21/12): posto e município numa coluna, nível, cota, situação (depois da cota, a pedido), quanto acima e tendência em 1 h; sem a coluna Hora */}
+          <table className="sc-tabela sp-tabela-pontos">
             <thead>
               <tr>
-                <th>Município</th>
-                <th>Posto (prefixo)</th>
-                <th>Corpo hídrico</th>
-                <th>
-                  Nível atual
-                  <br />
-                  <span className="sc-th-leve">(m)</span>
-                </th>
-                <th>
-                  Cota de referência
-                  <br />
-                  <span className="sc-th-leve">(m)</span>
-                </th>
-                <th>
-                  Diferença
-                  <br />
-                  <span className="sc-th-leve">(m)</span>
-                </th>
-                <th>Estado hidrológico</th>
-                <th>Tendência</th>
-                <th>Data/hora da última medição</th>
+                <th>Posto / município</th>
+                <th>Nível (m)</th>
+                <th>Cota (m)</th>
+                <th>Situação</th>
+                <th>Acima (m)</th>
+                <th>Tendência 1 h</th>
               </tr>
             </thead>
             <tbody>
               {linhasTabela.map((p) => {
                 const k = `ponto:${p.id}`;
                 // sem classificação não é normal: sem leitura sai como sem dado; com leitura e sem cota no SIBH, "sem cota"
-                const estado = p.situacao ? SITUACAO[p.situacao]! : p.nivel === null ? SEM : 'sem cota';
+                const estado = p.situacao ? (p.situacao === 'EXTRAVASAMENTO' ? 'Extravas.' : SITUACAO[p.situacao]!) : p.nivel === null ? SEM : 'sem cota';
                 const efetivo = edicoes[`${k}:estado`] ?? estado;
+                const lido = p.lidoEm ? quando(p.lidoEm) : null;
                 return (
-                  <tr key={k} className={p.situacao && p.situacao !== 'NORMAL' ? 'is-critico' : undefined}>
-                    <Ed k={`${k}:municipio`} tag="td" className="sc-esq" auto={p.cidade} />
-                    <td className="sc-esq sc-posto">
-                      <Ed k={`${k}:posto`} auto={localDoPosto(p.nome)} />
-                      <Ed k={`${k}:prefixo`} className="sc-prefixo" auto={p.prefixo} />
-                    </td>
-                    <Ed k={`${k}:corpo`} tag="td" className="sc-esq" auto={p.corpo || '—'} titulo={p.corpo ? 'Pelo nome do posto no SIBH' : 'O nome do posto no SIBH não diz o corpo hídrico: complete se precisar'} />
-                    <Ed k={`${k}:nivel`} tag="td" auto={fmt(p.nivel)} />
-                    <Ed k={`${k}:cota`} tag="td" auto={p.cotaRef ? `${fmt(p.cotaRef.valor)} (${p.cotaRef.rotulo})` : '—'} />
-                    <Ed k={`${k}:dif`} tag="td" auto={fmtSinal(p.diferenca)} />
-                    <Ed k={`${k}:estado`} tag="td" className={`sc-classe is-${classeSituacao(efetivo)}`} auto={estado} />
+                  <tr key={k}>
+                    <Ed k={`${k}:posto`} tag="td" className="sc-esq" auto={`${p.prefixo} | ${p.cidade} - ${localDoPosto(p.nome).replace(/ - /g, ' / ')}`} />
+                    {/* sem a coluna Hora (pedido da Sala): leitura de mais de 1 h antes da referência fica com o nível em laranja */}
+                    <Ed
+                      k={`${k}:nivel`}
+                      tag="td"
+                      className={p.atrasado ? 'sp-atrasado' : undefined}
+                      auto={fmt(p.nivel)}
+                      titulo={lido ? `Leitura de ${lido}${p.atrasado ? ' (mais de 1 h antes da referência)' : ''}` : undefined}
+                    />
+                    <Ed k={`${k}:cota`} tag="td" auto={p.cotaRef ? fmt(p.cotaRef.valor) : '—'} titulo={p.cotaRef ? `Cota de ${p.cotaRef.rotulo}` : 'Sem cota de referência no SIBH'} />
+                    <Ed k={`${k}:estado`} tag="td" className={`sc-classe is-${classeEstado(efetivo)}`} auto={estado} />
+                    <Ed k={`${k}:acima`} tag="td" auto={fmtSinal(p.diferenca)} />
                     <Ed
                       k={`${k}:tend`}
                       tag="td"
-                      auto={p.tendencia ? TENDENCIA[p.tendencia] : SEM}
+                      auto={p.tendencia ? TENDENCIA_1H[p.tendencia] : SEM}
                       titulo={p.variacao1h === null ? 'Sem a leitura de 1 h antes' : `Variação em 1 h: ${fmtSinal(p.variacao1h)} m`}
-                    />
-                    <Ed
-                      k={`${k}:lido`}
-                      tag="td"
-                      className={p.atrasado ? 'sp-atrasado' : undefined}
-                      auto={p.lidoEm ? quando(p.lidoEm) : SEM}
-                      titulo={p.atrasado ? 'Leitura mais de 1 h antes da referência' : undefined}
                     />
                   </tr>
                 );
@@ -420,7 +408,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="pontos.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Postos fluviométricos telemétricos da UGRHI 02 no SIBH — SP Águas com cotas de referência (atenção, alerta, emergência e extravasamento; as mesmas do Chuva Agora)${pontos ? `: ${pontos.comCota} postos, ${pontos.comLeitura} com leitura${pontos.semLeitura.length ? ` (sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')})` : ''}` : ''}. Na tabela: todos os postos do diagrama unifilar (seção 4), em qualquer situação, e os demais acima das cotas, na ordem extravasamento, emergência, alerta, atenção e normal; por último os sem classificação ("sem cota" no SIBH ou "${SEM}": sem leitura), que não quer dizer normal. Nível: última leitura até a referência (de até 12 h antes); diferença: nível menos a cota do estado atual (no normal, a próxima cota: o quanto falta para ela); tendência: variação do nível na última hora. Corpo hídrico: pelo nome do posto no SIBH ("—": não identificado).`}
+            auto={`Postos fluviométricos telemétricos da UGRHI 02 no SIBH — SP Águas com cotas de referência (atenção, alerta, emergência e extravasamento; as mesmas do Chuva Agora)${pontos ? `: ${pontos.comCota} postos, ${pontos.comLeitura} com leitura${pontos.semLeitura.length ? ` (sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')})` : ''}` : ''}. Na tabela: todos os postos do diagrama unifilar (seção 4), em qualquer situação, e os demais acima das cotas, na ordem extravasamento, emergência, alerta, atenção e normal; por último os sem classificação ("sem cota" no SIBH ou "—": sem leitura), que não quer dizer normal. Nível: última leitura até a referência (de até 12 h antes; em laranja, leitura de mais de 1 h antes da referência); Cota: a da situação atual (no normal, a próxima cota); Acima: nível menos a cota (no normal, negativo: o quanto falta para a cota); tendência 1 h: variação do nível na última hora.`}
           />
           {!buscando('pontos') && <Aviso k="pontos.aviso" mensagem={pontos?.mensagem} coletada={!!pontos} />}
           <Observacao k="obs:pontos" />

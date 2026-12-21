@@ -22,8 +22,8 @@ export type TipoEstrutura = keyof typeof TIPOS_ESTRUTURA;
 export type ColunaEstrutura = 'cota' | 'volume' | 'variacao7d' | 'afluencia' | 'defluencia';
 
 /**
- * Se a coluna se aplica ao tipo: fora dela, a célula leva "—" (não se aplica),
- * diferente de "s/d" (se aplica, mas o ONS não informou). Usina a fio d'água:
+ * Se a coluna se aplica ao tipo: fora dela, a célula leva "—" (não se aplica;
+ * desde 21/12 o sem dado do ONS também sai como "—", a pedido da Sala). Usina a fio d'água:
  * o ONS manda um "volume útil" sem sentido (pode passar de 100%), sem volume
  * nem variação; usina de bombeamento: volume mínimo, a variação não diz nada
  * (as mesmas regras do diagrama do painel, valoresOns).

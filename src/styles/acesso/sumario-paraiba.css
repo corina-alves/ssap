@@ -24,6 +24,9 @@
 .sp-cartao.is-extravasamento { border-top-color: #f44336; } .sp-cartao.is-extravasamento .sp-cartao__num { color: #d32f2f; }
 .sp-cartao.is-sem { border-top-color: #9aa4b2; } .sp-cartao.is-sem .sp-cartao__num { color: var(--sc-fraco); }
 .sp-subtitulo { margin: 6px 0 4px; font-size: 13px; font-weight: 900; color: var(--sc-azul); }
+/* tabela dos pontos no modelo da Sala: situação colorida na primeira coluna, posto e município juntos */
+.sp-tabela-pontos td { white-space: nowrap; }
+.sp-tabela-pontos td.sc-esq { white-space: normal; }
 
 @media print {
   .sp-cartoes { gap: 5px; margin: 2px 0 6px; break-inside: avoid; }
@@ -32,6 +35,8 @@
   .sp-cartao__rotulo { margin-top: 1px; font-size: 8px; }
   .sp-subtitulo { margin: 4px 0 2px; font-size: 10px; break-after: avoid; }
   .sp-ref-texto { margin: 2px 0 1px; font-size: 9.5px; }
+  .sp-tabela-pontos th, .sp-tabela-pontos td { padding: 1.5px 5px; font-size: 9px; }
+  .sp-tabela-pontos td.sc-classe { font-size: 8.5px; }
   .sc-tabela--estruturas td { white-space: nowrap; }
   .sc-tabela--estruturas td.sp-tipo { white-space: normal; }
 }
