@@ -117,16 +117,22 @@ export function textoOperacionais(op: OperacionaisTaiacupeba | null, dataRef: st
   ].filter((p): p is string => p !== null);
   const abertura = op.data === dataRef ? 'Os dados operacionais do dia anterior indicam' : `Os dados operacionais mais recentes da Sabesp (até as 07h do dia ${diaTexto(op.data)}) indicam`;
   const vazoes = partes.length ? `${abertura} ${partes.join(' e ')}.` : 'Sem dados de vazão afluente e de saída pela ETA de Taiaçupeba na Sabesp.';
-  const t = op.transferencia;
-  // sem o dado da transferência, a frase sai do texto (pedido da Sala em 20/12/2026)
-  if (t === null) return vazoes;
-  const transferencia =
-    t > 0
-        ? `A transferência Jundiaí–Taiaçupeba registrou vazão média de ${num(t, 2)} m³/s.`
-        : op.transferenciaAntes === 0
-          ? 'A transferência Jundiaí–Taiaçupeba permanece fechada.'
-          : 'A transferência Jundiaí–Taiaçupeba está fechada.';
-  return `${vazoes} ${transferencia}`;
+  const transferencia = textoTransferencia(op);
+  return transferencia ? `${vazoes} ${transferencia}` : vazoes;
+}
+
+/**
+ * Só a situação da transferência Jundiaí–Taiaçupeba (o diagnóstico do sumário, desde 21/12/2026, sem as vazões
+ * afluente e da ETA). Sem o dado da transferência, não há frase (pedido da Sala em 20/12/2026): null.
+ */
+export function textoTransferencia(op: OperacionaisTaiacupeba | null): string | null {
+  const t = op?.transferencia ?? null;
+  if (t === null) return null;
+  return t > 0
+    ? `A transferência Jundiaí–Taiaçupeba registrou vazão média de ${num(t, 2)} m³/s.`
+    : op?.transferenciaAntes === 0
+      ? 'A transferência Jundiaí–Taiaçupeba permanece fechada.'
+      : 'A transferência Jundiaí–Taiaçupeba está fechada.';
 }
 
 /**

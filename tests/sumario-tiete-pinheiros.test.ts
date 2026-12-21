@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diaTexto, horaTexto, operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, textoVertimentoParaitinga } from '../src/lib/boletins-sala/sumario-tiete-pinheiros-textos';
+import { diaTexto, horaTexto, operacionaisDe, textoOperacionais, textoTransferencia, textoVazaoVertida, textoVertimento, textoVertimentoParaitinga } from '../src/lib/boletins-sala/sumario-tiete-pinheiros-textos';
 import { leiturasCota, situacaoVertimento, vazaoVertida, vazaoVertidaTaiacupeba, VERTEDOR_PARAITINGA, type LeituraCota } from '../src/lib/hidrologia/vertimento-taiacupeba';
 import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
 
@@ -153,6 +153,11 @@ test('transferência Jundiaí–Taiaçupeba: aberta, fechada agora, sem dado; na
   assert.equal(textoOperacionais({ ...base, eta: null, transferencia: null }, '2026-12-18'), 'Sem dados de vazão afluente e de saída pela ETA de Taiaçupeba na Sabesp.');
   assert.equal(textoOperacionais(null, '2026-12-18'), 'Sem dados operacionais de Taiaçupeba na Sabesp.');
   assert.equal(operacionaisDe([], '2026-12-18'), null);
+  // só a transferência (o diagnóstico desde 21/12/2026): sem as vazões; sem o dado, nada
+  assert.equal(textoTransferencia(base), 'A transferência Jundiaí–Taiaçupeba registrou vazão média de 2,44 m³/s.');
+  assert.equal(textoTransferencia({ ...base, transferencia: 0, transferenciaAntes: 0 }), 'A transferência Jundiaí–Taiaçupeba permanece fechada.');
+  assert.equal(textoTransferencia({ ...base, transferencia: null }), null);
+  assert.equal(textoTransferencia(null), null);
 });
 
 test('Paraitinga: a fórmula da planilha (N11) na cota instantânea do posto 1000281', () => {

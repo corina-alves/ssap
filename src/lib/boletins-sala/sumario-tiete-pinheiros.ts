@@ -9,7 +9,15 @@ import { erroSeguro, log } from '../log';
 import { descargas, FONTE_SIBH, FONTE_SSD, reservatorios, valoresDoDiagramaEm, type RepresaSsd } from './sumario-cantareira';
 import { diaSp, type Descargas, type LinhaDescarga, type Reservatorios, type ValoresDiagrama } from './sumario-cantareira-regras';
 import { statusDescarga } from './sumario-cantareira-textos';
-import { operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, textoVertimentoParaitinga, type OperacionaisTaiacupeba } from './sumario-tiete-pinheiros-textos';
+import {
+  operacionaisDe,
+  textoOperacionais,
+  textoTransferencia,
+  textoVazaoVertida,
+  textoVertimento,
+  textoVertimentoParaitinga,
+  type OperacionaisTaiacupeba,
+} from './sumario-tiete-pinheiros-textos';
 
 /**
  * Dados do Sumário Executivo de Cheias do Tietê–Pinheiros (área restrita, o
@@ -20,7 +28,9 @@ import { operacionaisDe, textoOperacionais, textoVazaoVertida, textoVertimento, 
  *     como no Sumário Executivo do Sistema Cantareira (as mesmas funções), pela
  *     API da Sabesp nos dados das 07h (pedido da Sala em 18/12/2026; o SSD, com
  *     os mesmos números, só depois das 09h, fica de reserva: entra no valor que a
- *     Sabesp não tiver, não publicar ou quando ela estiver fora);
+ *     Sabesp não tiver, não publicar ou quando ela estiver fora), menos a cota
+ *     atual, que é a leitura instantânea dos postos das barragens no SIBH
+ *     (pedido da Sala em 21/12/2026);
  *   - Taiaçupeba no diagnóstico executivo: vertimento pelo vertedor livre (cota
  *     do posto 1000019 do SIBH e a fórmula da planilha Vazoes_Vertimento_SPAT_OAR)
  *     e os dados operacionais da Sabesp (afluência, ETA e transferência
@@ -55,10 +65,31 @@ export type Taiacupeba = {
   operacionais: OperacionaisTaiacupeba | null;
   /**
    * As frases do diagnóstico executivo. vazaoVertida: só a vazão vertida na referência (null sem vertimento),
-   * para a página juntá-la ao início constatado pela equipe de campo, quando a Sala o informa.
+   * para a página juntá-la ao início constatado pela equipe de campo, quando a Sala o informa. transferencia:
+   * só a da transferência Jundiaí–Taiaçupeba (null sem o dado), a que fica no diagnóstico desde 21/12/2026.
    */
-  textos: { vertimento: string; vazaoVertida: string | null; operacionais: string };
+  textos: { vertimento: string; vazaoVertida: string | null; operacionais: string; transferencia: string | null };
 };
+
+/**
+ * Postos de cota das represas no SIBH (station_prefix_id), para a "Cota atual" da tabela de represas: a leitura
+ * instantânea até a referência, não a das 07h da Sabesp (pedido da Sala em 21/12/2026). Conferidos com a cota das
+ * 07h da Sabesp em 21/12/2026: Ponte Nova, posto 1000211 (SP Águas); Paraitinga, 1000281 (SP Águas); Biritiba,
+ * 1001286 (Barragem Montante, Sabesp; o 1000286, "Barragem Biritiba", lê cerca de 743 m, a jusante); Jundiaí,
+ * 1000010 (Barragem Jundiaí Montante, Sabesp); Taiaçupeba, 1000019 (SP Águas).
+ */
+export const POSTOS_COTA_ALTO_TIETE: Readonly<Record<number, number>> = {
+  26: 33188,
+  23: POSTO_PARAITINGA,
+  14: 33221,
+  21: 33210,
+  32: POSTO_TAIACUPEBA,
+};
+/** Leituras de cota consultadas antes da referência: a última delas é a "Cota atual" (a página mostra a hora). */
+const JANELA_COTA_MS = 12 * HORA;
+
+/** Última leitura de cota do posto até a referência: instante (ISO) e cota (m, 2 casas, como nas frases do vertimento). */
+export type CotaInstantanea = { t: string; cota: number };
 
 export type RepresasAltoTiete = {
   /**
@@ -76,6 +107,8 @@ export type RepresasAltoTiete = {
    * página juntá-la ao início constatado pela equipe de campo.
    */
   paraitinga: { situacao: SituacaoVertimento; textos: { vertimento: string | null; vazaoVertida: string | null } };
+  /** "Cota atual" das represas (space → última leitura no SIBH até a referência; null: sem leitura). null: o SIBH não respondeu. */
+  cotas: Record<number, CotaInstantanea | null> | null;
 };
 
 /** Situação das represas do Alto Tietê, das descargas (o status pelas regras do Cantareira) e de Taiaçupeba na referência. */
@@ -83,13 +116,41 @@ export async function represasAltoTiete(ref: number): Promise<RepresasAltoTiete>
   const t = Math.min(ref, Date.now());
   const tSabesp = t - FECHA_SABESP_MS;
   const pontos = ALTO_TIETE_SABESP.pontos;
-  const [r, d, taiacupeba, paraitinga] = await Promise.all([
+  const [r, d, taiacupeba, paraitinga, cotas] = await Promise.all([
     reservatorios(tSabesp, REPRESAS_ALTO_TIETE, pontos),
     descargas(tSabesp, REPRESAS_ALTO_TIETE, pontos),
     taiacupebaEm(t),
     paraitingaEm(t),
+    cotasEm(t),
   ]);
-  return { data: diaSp(tSabesp), reservatorios: r, descargas: { ...d, linhas: d.linhas.map((l) => ({ ...l, status: statusDescarga(l) })) }, taiacupeba, paraitinga };
+  return {
+    data: diaSp(tSabesp),
+    reservatorios: r,
+    descargas: { ...d, linhas: d.linhas.map((l) => ({ ...l, status: statusDescarga(l) })) },
+    taiacupeba,
+    paraitinga,
+    cotas,
+  };
+}
+
+/** A última leitura de cota de cada represa no SIBH nas 12 h até a referência (uma consulta, os 5 postos). */
+async function cotasEm(t: number): Promise<RepresasAltoTiete['cotas']> {
+  const chave = `cotasRepresas:${Math.floor(t / 600_000)}`;
+  const med = await medicoes(SERVICO, {
+    [chave]: { ids: Object.values(POSTOS_COTA_ALTO_TIETE), ini: t - JANELA_COTA_MS, fim: t, grupo: 'minute', ttlSeg: ttl(t), timeoutMs: 40_000 },
+  })
+    .then((r) => r[chave] ?? null)
+    .catch((e) => {
+      log.warn('sumario_tp_cotas', { fonte: FONTE_SIBH, erro: erroSeguro(e) });
+      return null;
+    });
+  if (med === null) return null;
+  return Object.fromEntries(
+    Object.entries(POSTOS_COTA_ALTO_TIETE).map(([space, id]) => {
+      const l = leiturasCota(med, id).filter((x) => x.t <= t).at(-1);
+      return [space, l ? { t: new Date(l.t).toISOString(), cota: l.cota } : null];
+    }),
+  );
 }
 
 /**
@@ -117,6 +178,7 @@ async function taiacupebaEm(t: number): Promise<Taiacupeba> {
       vertimento: textoVertimento(situacao, t),
       vazaoVertida: textoVazaoVertida(situacao),
       operacionais: textoOperacionais(operacionais, data),
+      transferencia: textoTransferencia(operacionais),
     },
   };
 }
