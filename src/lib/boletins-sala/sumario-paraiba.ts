@@ -1,14 +1,18 @@
 import 'server-only';
-import { BACIA_ONS } from '@/conteudo/diagrama-paraiba';
+import { BACIA_ONS, LOCAIS_SSD_PARAIBA } from '@/conteudo/diagrama-paraiba';
 import { DIAGRAMA_PARAIBA_SUMARIO } from '@/conteudo/diagrama-paraiba-sumario';
-import { ehPostoSibh } from '@/conteudo/diagramas-unifilares';
-import { ESTRUTURAS, UGRHI_PARAIBA, type Secao } from '@/conteudo/sumario-paraiba';
-import { valoresPrincipais } from '../hidrologia/paraiba-do-sul';
+import { ehPostoSibh, VD } from '@/conteudo/diagramas-unifilares';
+import { DIAS_ULTIMA_TRANSPOSICAO, ESTRUTURAS, TRANSPOSICAO_MINIMA, UGRHI_PARAIBA, type Secao } from '@/conteudo/sumario-paraiba';
+import { pontosDiarios, valoresDiagrama } from '../hidrologia/painel-interativo';
+import { valoresOnsNaData, type ValorDiagrama } from '../hidrologia/paraiba-do-sul';
+import { CANTAREIRA_SABESP } from '../hidrologia/represas-sabesp';
 import { chuvaEstado, estacoesDaUgrhi } from '../hidrologia/situacao-rios';
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
 import { FONTE as FONTE_ONS, periodoBacia } from '../integracoes/ons';
 import { chuvaPrevistaGrade, FONTE as FONTE_OPENMETEO } from '../integracoes/openmeteo';
+import { FONTE as FONTE_SABESP } from '../integracoes/sabesp';
+import { FREQ_DIARIA } from '../integracoes/ssd';
 import { cotasAlerta, medicoes } from '../integracoes/sibh-medicoes';
 import { MUNICIPIOS } from './paraiba';
 import { coleta, comPrazo, FONTE_SIBH, valoresDoDiagramaEm } from './sumario-cantareira';
@@ -21,13 +25,16 @@ import {
   linhaPonto,
   ordenarPontos,
   referenciasOperacionais,
+  ultimaOperacao,
   type DadosSumario,
   type DiagramaParaiba,
   type Estruturas,
+  type FonteTransposicao,
   type Hidromet,
   type LinhaPonto,
   type Pontos,
   type PostoParaiba,
+  type UltimaTransposicao,
 } from './sumario-paraiba-regras';
 
 /**
@@ -155,30 +162,87 @@ async function pontos(ref: number): Promise<Pontos> {
 
 // ---------------------------------------------------------------- diagrama unifilar simplificado
 
-const FONTE_DIAGRAMA = `${FONTE_ONS} · SSD · ${FONTE_SIBH}`;
+const FONTE_DIAGRAMA = `${FONTE_ONS} · ${FONTE_SABESP} ou SSD · ${FONTE_SIBH}`;
+const fonteDoDiagrama = (f: FonteTransposicao) => (f === 'Sabesp' ? `${FONTE_ONS} · ${FONTE_SABESP} · ${FONTE_SIBH}` : f === 'SSD' ? `${FONTE_ONS} · SSD · ${FONTE_SIBH}` : FONTE_DIAGRAMA);
+
+/** A transposição Jaguari → Atibainha nas chaves do painel: local 44 do SSD, vazão (na Sabesp, a EEAB Jaguari). */
+const TRANSPOSICAO: [number, number] = [LOCAIS_SSD_PARAIBA[0], VD.vazao];
+const CHAVE_TRANSPOSICAO = TRANSPOSICAO.join(':');
+
+/**
+ * Transposição Jaguari → Atibainha (pedido da Sala, 21/12/2026): a API da
+ * Sabesp (o último dia publicado até a data, no mesmo cache do sumário do
+ * Cantareira) e, só se ela estiver fora ou sem o valor, o SSD (o do diagrama da
+ * bacia no painel). Um ou outro: com a Sabesp, o SSD nem é consultado. Sem
+ * nenhum dos dois: null (nunca zero nem "parada").
+ */
+async function transposicao(data: string): Promise<{ valor: ValorDiagrama; fonte: FonteTransposicao }> {
+  const ds = await CANTAREIRA_SABESP.dias(data).catch(() => null);
+  const sabesp = ds ? CANTAREIRA_SABESP.pontosDosDias(ds, ...TRANSPOSICAO).at(-1) : undefined;
+  if (sabesp) return { valor: { valor: sabesp.valor, data: sabesp.data }, fonte: 'Sabesp' };
+  const ssd = (await valoresDiagrama([TRANSPOSICAO], data).catch(() => null))?.[CHAVE_TRANSPOSICAO] ?? null;
+  return { valor: ssd, fonte: ssd ? 'SSD' : null };
+}
+
+/** Espera pela série da última operação: passado isso, o diagnóstico sai sem ela, e a consulta segue e fica no cache para o próximo "Atualizar". */
+const ESPERA_ULTIMA_MS = 15_000;
+
+/**
+ * Com a transposição sem operação na data: a última operação na série diária
+ * dos 12 meses anteriores (no cache), da mesma fonte do valor (Sabesp; se ela
+ * não responder, o SSD). Pedido da Sala, 21/12/2026 (diagnóstico). null: nenhuma
+ * das duas respondeu a tempo.
+ */
+async function ultimaTransposicao(data: string, fonte: FonteTransposicao): Promise<UltimaTransposicao | null> {
+  const de = somarDias(data, -DIAS_ULTIMA_TRANSPOSICAO);
+  const buscar = async (): Promise<UltimaTransposicao | null> => {
+    if (fonte === 'Sabesp') {
+      const ps = await CANTAREIRA_SABESP.serie(...TRANSPOSICAO, FREQ_DIARIA, de, data).catch(() => null);
+      if (ps?.length) return ultimaOperacao(ps, data, 'Sabesp');
+    }
+    const ps = await pontosDiarios(...TRANSPOSICAO, de, data).catch(() => null);
+    return ps?.length ? ultimaOperacao(ps, data, 'SSD') : null;
+  };
+  let espera: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<null>((ok) => {
+    espera = setTimeout(() => ok(null), ESPERA_ULTIMA_MS);
+  });
+  return Promise.race([buscar(), limite]).finally(() => clearTimeout(espera));
+}
 
 /**
  * Valores do diagrama simplificado no instante da referência, pelas mesmas
- * funções do diagrama da bacia no painel (valoresPrincipais: ONS e a
- * transposição do SSD) e do diagrama dos outros sumários (valoresDoDiagramaEm:
- * postos do SIBH com a última leitura de até 12 h antes, como na tabela de
- * pontos, as cotas e o estado por elas; posto sem cota fica sem estado, nunca normal).
+ * funções do diagrama da bacia no painel (valoresOnsNaData: ONS), da
+ * transposição acima (Sabesp; na falta, SSD) e do diagrama dos outros sumários
+ * (valoresDoDiagramaEm: postos do SIBH com a última leitura de até 12 h antes,
+ * como na tabela de pontos, as cotas e o estado por elas; posto sem cota fica
+ * sem estado, nunca normal).
  */
 async function diagrama(ref: number): Promise<DiagramaParaiba> {
   const t = Math.min(ref, Date.now());
+  // num objeto: o TypeScript não acompanha a variável trocada dentro da função passada
+  const fonte: { transposicao: FonteTransposicao; ultima?: UltimaTransposicao | null } = { transposicao: null };
   const { valores, ssdVazio, semPostos } = await valoresDoDiagramaEm(DIAGRAMA_PARAIBA_SUMARIO, t, 'paraiba-sumario-12h', {
     pares: [],
     soComCota: true,
-    represas: (_pares, data) => valoresPrincipais(data),
+    represas: async (_pares, data) => {
+      const [ons, tr] = await Promise.all([valoresOnsNaData(data), transposicao(data)]);
+      fonte.transposicao = tr.fonte;
+      // sem operação: a última operação, para o diagnóstico (só nesse caso: operando, nenhuma consulta a mais)
+      if (tr.valor && tr.valor.valor < TRANSPOSICAO_MINIMA) fonte.ultima = await ultimaTransposicao(tr.valor.data, tr.fonte);
+      return { ...ons, [CHAVE_TRANSPOSICAO]: tr.valor };
+    },
     // a mesma janela da tabela de pontos: o posto em alerta na tabela também tem o nível no desenho
     janelaMs: JANELA_LEITURA_MS,
   });
-  const falhas = [ssdVazio && `${FONTE_ONS} e SSD sem dados`, semPostos && `${FONTE_SIBH} indisponível (postos sem valor)`].filter(Boolean);
+  const falhas = [ssdVazio && `${FONTE_ONS}, ${FONTE_SABESP} e SSD sem dados`, semPostos && `${FONTE_SIBH} indisponível (postos sem valor)`].filter(Boolean);
   return {
-    ...coleta(FONTE_DIAGRAMA, !ssdVazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
+    ...coleta(fonteDoDiagrama(fonte.transposicao), !ssdVazio, falhas.length ? `${falhas.join('; ')}.` : undefined),
     data: diaSp(t),
     instante: new Date(t).toISOString(),
     valores,
+    fonteTransposicao: fonte.transposicao,
+    ...(fonte.ultima !== undefined && { ultimaTransposicao: fonte.ultima }),
   };
 }
 

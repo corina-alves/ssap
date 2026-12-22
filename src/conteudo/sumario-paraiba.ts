@@ -72,6 +72,17 @@ export const localDoPosto = (nome: string) => nome.match(/\(([^()]*)\)\s*$/)?.[1
 export const DIAS_VARIACAO = 7;
 
 /**
+ * Vazão da transposição Jaguari–Atibainha (m³/s, média do dia) abaixo da qual
+ * ela conta como sem operação no diagnóstico: leitura residual, como os 0,01 de
+ * 09 e 10/12/2026, depois de parada desde 16/11 (a Sala, 21/12/2026: "sem
+ * operação desde 16/11/2026"). Na operação, de 4 a 8 m³/s.
+ */
+export const TRANSPOSICAO_MINIMA = 0.1;
+
+/** Até quanto antes da data procurar a última operação da transposição (12 meses, como no Sumário Executivo — Situação Hídrica). */
+export const DIAS_ULTIMA_TRANSPOSICAO = 365;
+
+/**
  * Imagem do esquema hidráulico do sistema (folha 1), em public/: a que a Sala
  * mandou (esquema_paraiba_do_sul.png), em webp para a página ficar leve.
  * null: sem imagem (o rascunho avisa; o PDF sai sem ela).

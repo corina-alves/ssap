@@ -105,6 +105,11 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   // referências operacionais (Resolução 1.382/2015): os mesmos valores do ONS da seção 2
   const referencias = estruturas?.referencias;
   const textoRef = textoReferencias(referencias, linhas.find((l) => l.ons === 'PBPARA')?.dia ?? null);
+  // a caixa do texto fica laranja quando algo está abaixo da resolução (as mesmas contas do vermelho da tabela), azul quando não; sem dado não pinta
+  const refAtencao =
+    !!referencias &&
+    ((referencias.paraibuna.folga !== null && referencias.paraibuna.folga < 0) ||
+      referencias.linhas.some((r) => (r.defluencia !== null && r.defluencia < r.minima) || (r.volume !== null && (r.faixa ?? 0) > 0)));
 
   /** Célula de valor: "—" quando a coluna não se aplica ao tipo e também quando se aplica e o ONS não informou; o dia entre parênteses quando é de antes do cabeçalho. */
   const valor = (l: LinhaEstrutura, coluna: ColunaEstrutura, casas: number) => {
@@ -138,16 +143,23 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   ];
   const diag = textosDiagnostico(dados, referenciaMs);
 
-  // transposição Jaguari → Atibainha (SSD 44): sem dado não é "parada" (o traço apagado do desenho só quer dizer que não há vazão informada)
+  // transposição Jaguari → Atibainha (chave 44:3): a Sabesp e, na falta dela, o SSD (coleta sem a fonte: de antes de 21/12/2026, só SSD).
+  // Sem dado não é "parada" (o traço apagado do desenho só quer dizer que não há vazão informada).
   const transposicao = diagrama?.valores['44:3'] ?? null;
+  const daSabesp = diagrama?.fonteTransposicao === 'Sabesp';
   const textoTransposicao = !diagrama
     ? ''
     : transposicao === null
-      ? 'transposição Jaguari → Atibainha sem dado do SSD na data (o traço apagado não quer dizer túnel fechado)'
+      ? 'transposição Jaguari → Atibainha sem dado da Sabesp nem do SSD na data (o traço apagado não quer dizer túnel fechado)'
       : transposicao.valor > 0
-        ? `transposição Jaguari → Atibainha com ${fmt(transposicao.valor, 2)} m³/s (SSD, média de ${diaBr(transposicao.data)})`
-        : `transposição Jaguari → Atibainha parada (0 m³/s no SSD em ${diaBr(transposicao.data)})`;
-  const legendaDiagrama = `Diagrama unifilar simplificado (sentido do escoamento pelas setas)${diagrama ? ` na situação de ${dataHoraBr(Date.parse(diagrama.instante))}` : ''}: reservatórios e usinas pelo ONS, médias diárias, com a afluência e a defluência junto de cada estrutura (* dado do dia anterior: o ONS publica até ontem; Paraibuna/Paraitinga é um reservatório só no ONS; ▲▼ sob a represa: variação do volume útil em relação ao dia anterior, em p.p., e a de ${DIAS_VARIACAO} dias está na tabela); ${textoTransposicao || 'transposição Jaguari → Atibainha pelo SSD'}; postos do SIBH com a última leitura de até 12 h antes (no modo Vazão, a vazão do posto que a mede; nos outros, o nível) e a cor do estado pelas cotas de referência (posto sem cota fica sem cor, o que não quer dizer normal). "—": sem dado. O Complexo de Lajes e o trecho fluminense não entram no desenho: a água bombeada em Santa Cecília segue para o Rio Piraí (Santana) e o Guandu.`;
+        ? `transposição Jaguari → Atibainha com ${fmt(transposicao.valor, 2)} m³/s (${daSabesp ? `Sabesp, média das 24 h até as 07h de ${diaBr(transposicao.data)}` : `SSD, média de ${diaBr(transposicao.data)}`})`
+        : `transposição Jaguari → Atibainha parada (0 m³/s ${daSabesp ? `na Sabesp nas 24 h até as 07h de ${diaBr(transposicao.data)}` : `no SSD em ${diaBr(transposicao.data)}`})`;
+  const fonteTransposicao = !diagrama?.fonteTransposicao
+    ? 'Sabesp - API Mananciais (EEAB Jaguari) e, na falta dela, SSD - SP Águas'
+    : daSabesp
+      ? 'Sabesp - API Mananciais, EEAB Jaguari (média das 24 h até as 07h)'
+      : 'SSD - SP Águas (média diária), na falta do dado da Sabesp';
+  const legendaDiagrama = `Diagrama unifilar simplificado (sentido do escoamento pelas setas)${diagrama ? ` na situação de ${dataHoraBr(Date.parse(diagrama.instante))}` : ''}: reservatórios e usinas pelo ONS, médias diárias, com a afluência e a defluência junto de cada estrutura (* dado do dia anterior: o ONS publica até ontem; Paraibuna/Paraitinga é um reservatório só no ONS; ▲▼ sob a represa: variação do volume útil em relação ao dia anterior, em p.p., e a de ${DIAS_VARIACAO} dias está na tabela); ${textoTransposicao || 'transposição Jaguari → Atibainha pela Sabesp (na falta, pelo SSD)'}; postos do SIBH com a última leitura de até 12 h antes (no modo Vazão, a vazão do posto que a mede; nos outros, o nível) e a cor do estado pelas cotas de referência (posto sem cota fica sem cor, o que não quer dizer normal). "—": sem dado. O Complexo de Lajes e o trecho fluminense não entram no desenho: a água bombeada em Santa Cecília segue para o Rio Piraí (Santana) e o Guandu.`;
 
   return (
     <Edicao.Provider value={{ edicoes, editavel }}>
@@ -331,7 +343,12 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               })}
             </tbody>
           </table>
-          {textoRef && <Ed k="ref.texto" tag="p" className="sp-ref-texto" auto={textoRef} />}
+          {textoRef && (
+            <div className={`sp-callout ${refAtencao ? 'is-atencao' : 'is-info'}`} role="note">
+              <i className={`bi ${refAtencao ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill'}`} aria-hidden="true" />
+              <Ed k="ref.texto" tag="p" className="sp-ref-texto" auto={textoRef} />
+            </div>
+          )}
           <Ed
             k="ref.fonte"
             tag="p"
@@ -446,18 +463,18 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               <Ed
                 k="fontes:1"
                 tag="li"
-                auto={`Chuva observada e postos fluviométricos: SP Águas / SIBH - rede telemétrica e cotas de referência dos postos, API pública - consultado em ${quando(pontos?.coletadoEm ?? hidromet?.coletadoEm)}.`}
+                auto={`Chuva observada e postos fluviométricos: SP Águas / SIBH - rede telemétrica e cotas de referência dos postos, API pública.`}
               />
               <Ed
                 k="fontes:2"
                 tag="li"
-                auto={`Reservatórios e usinas: ONS - Dados abertos, dados hidrológicos dos reservatórios (médias diárias)${dataOns ? `, dado de ${diaBr(dataOns)}` : ''} - consultado em ${quando(estruturas?.coletadoEm)}.`}
+                auto={`Reservatórios e usinas: ONS - Dados abertos, dados hidrológicos dos reservatórios (médias diárias)${dataOns ? `, dado de ${diaBr(dataOns)}` : ''}.`}
               />
               <Ed k="fontes:3" tag="li" auto="Previsão do tempo: Open-Meteo (modelo de melhor ajuste para a região), média de 12 pontos nos municípios da UGRHI 02, horizonte de 24 h e 72 h a partir da referência." />
               <Ed
                 k="fontes:4"
                 tag="li"
-                auto={`Transposição Jaguari → Atibainha: SSD - SP Águas (média diária)${diagrama ? ` - consultado em ${quando(diagrama.coletadoEm)}` : ''}.`}
+                auto={`Transposição Jaguari → Atibainha: ${fonteTransposicao}.`}
               />
             </ul>
           </div>

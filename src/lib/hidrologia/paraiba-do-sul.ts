@@ -135,16 +135,22 @@ export async function volumesParaiba(data: string): Promise<(VolumesParaiba & { 
   return p ? { ...seriesVolumes(p.valor, de, data), desatualizado: p.desatualizado } : null;
 }
 
+/** Valores do ONS na data (também do sumário do Paraíba do Sul, que pega a transposição da Sabesp antes do SSD). */
+export async function valoresOnsNaData(data: string): Promise<Valores> {
+  const ons = await periodoBacia(BACIA_ONS, somarDias(data, -8), data).catch(() => null);
+  return ons ? valoresOns(ons.valor, data) : {};
+}
+
 /** Primeira parte (rápida): ONS e a transposição do SSD na data. */
 export async function valoresPrincipais(data: string): Promise<Valores> {
   const [ons, ssd] = await Promise.all([
-    periodoBacia(BACIA_ONS, somarDias(data, -8), data).catch(() => null),
+    valoresOnsNaData(data),
     valoresDiagrama(
       LOCAIS_SSD_PARAIBA.map((s) => [s, VD.vazao]),
       data,
     ).catch(() => ({})),
   ]);
-  return { ...(ons ? valoresOns(ons.valor, data) : {}), ...ssd };
+  return { ...ons, ...ssd };
 }
 
 const POSTOS_SIBH = new Set(DIAGRAMA_PARAIBA.nos.filter(ehPostoSibh).map((n) => n.sibh.id));

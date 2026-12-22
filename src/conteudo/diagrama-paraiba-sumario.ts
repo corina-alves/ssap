@@ -9,7 +9,8 @@ import { ehPostoSibh, VD, type Diagrama, type No } from './diagramas-unifilares'
  * existem, sem o trecho fluminense e o Complexo de Lajes, que aqui ficam só
  * como o destino da água (texto, sem estrutura nova).
  *   - Paraibuna/Paraitinga: um reservatório só no ONS (PBPARA), com os dois rios;
- *   - transposição Jaguari → Atibainha (SSD, local 44; sem retorno);
+ *   - transposição Jaguari → Atibainha (local 44 do SSD; o valor vem da Sabesp
+ *     e, na falta dela, do SSD: sumario-paraiba.ts; sem retorno);
  *   - bombeamento de Santa Cecília para o Rio Piraí (Santana) e o Guandu;
  *   - postos do SIBH no Paraíba do Sul (os do diagrama da bacia), coloridos
  *     pelo estado nas cotas de referência.
@@ -56,7 +57,7 @@ export const DIAGRAMA_PARAIBA_SUMARIO: Diagrama = {
     // de Santa Branca a Funil (o Jaguari deságua nela)
     { tipo: 'rio', pontos: [[572, Y], [1420, Y]], setas: [0.22, 0.52, 0.8, 0.97], valor: { space: 9002, v: deflu, x: 624, y: Y - 12, semTexto: true }, rotulo: { texto: 'Rio Paraíba do Sul', x: 640, y: Y - 12 } },
     { tipo: 'rio', pontos: [[865, 130], [865, Y]], valor: { space: 9003, v: deflu, x: 877, y: 192, ancora: 'start', semTexto: true }, rotulo: { texto: 'Rio Jaguari', x: 877, y: 210, ancora: 'start' } },
-    // transposição Jaguari → Atibainha (SSD; sem retorno)
+    // transposição Jaguari → Atibainha (Sabesp; na falta, SSD; sem retorno)
     { tipo: 'tunel', pontos: [[791, 110], [607, 110]], valor: { space: 44, v: vazao, x: 699, y: 100 } },
     // Funil → Santa Cecília
     { tipo: 'rio', pontos: [[1572, Y], [1690, Y]], valor: { space: 9004, v: deflu, x: 1636, y: Y - 12, semTexto: true } },

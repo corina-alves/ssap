@@ -5,7 +5,7 @@ import { DIAGRAMA_PARAIBA, LOCAIS_ONS } from '../src/conteudo/diagrama-paraiba';
 import { DIAGRAMA_PARAIBA_SUMARIO } from '../src/conteudo/diagrama-paraiba-sumario';
 import { textoReferencias, textosDiagnostico } from '../src/lib/boletins-sala/sumario-paraiba-textos';
 import type { DadosSumario, Estruturas, LinhaEstrutura, LinhaPonto } from '../src/lib/boletins-sala/sumario-paraiba-regras';
-import { acimaDaCota, chuvaPeriodo, corpoHidrico, linhaEstrutura, linhaPonto, ordenarPontos, referenciasOperacionais, type PostoChuva } from '../src/lib/boletins-sala/sumario-paraiba-regras';
+import { acimaDaCota, chuvaPeriodo, corpoHidrico, linhaEstrutura, linhaPonto, ordenarPontos, referenciasOperacionais, ultimaOperacao, type PostoChuva } from '../src/lib/boletins-sala/sumario-paraiba-regras';
 import type { DiaOns } from '../src/lib/integracoes/ons';
 import type { Medicao } from '../src/lib/integracoes/sibh-medicoes';
 
@@ -228,47 +228,119 @@ const completo = (): DadosSumario => ({
   diagrama: { ...ok, data: '2026-12-21', instante: '2026-12-21T15:10:00.000Z', valores: { '44:3': null } },
 });
 
-test('diagnóstico: um parágrafo por assunto, só com os dados (sem dado não vira zero, normal nem parado)', () => {
-  const t = textosDiagnostico(completo(), REF + 10 * 60_000).situacao.split('\n');
-  assert.equal(t.length, 6);
-  assert.match(t[0]!, /^Às 11h10 do dia 21\/12\/2026, a chuva média observada na UGRHI 02 foi de 3,1 mm nas últimas 24 h \(102 postos com leitura\), sem leitura válida dos pluviômetros nas últimas 3 h\./);
-  assert.match(t[0]!, /maior acumulado em 24 h foi de 31,3 mm em Guaratinguetá \(Jd\. Benedito\)/);
-  assert.match(t[0]!, /2,4 mm nas próximas 24 h \(previsão indisponível para as próximas 72 h\)/);
-  assert.match(t[1]!, /médias diárias de 20\/12\/2026\), o volume útil está em 62,49% em Paraibuna\/Paraitinga, 100,00% em Jaguari e 67,71% em Funil, sem dado de volume em Santa Branca\./);
-  assert.match(t[1]!, /subiu em Paraibuna\/Paraitinga \(\+4,37 p\.p\.\), caiu em Funil \(−3,11 p\.p\.\), e manteve-se em Jaguari \(sem dado para a variação em Santa Branca\)/);
-  assert.match(t[2]!, /Santa Branca — \/ 31,0 m³\/s/);
-  assert.match(t[2]!, /Em Santa Cecília, sem dado da vazão bombeada para o Guandu, e a defluência para o Rio Paraíba do Sul, de 611,0 m³\/s\./);
-  assert.match(t[2]!, /Sem dado do SSD para a transposição Jaguari → Atibainha \(o que não quer dizer que esteja parada\)/);
-  assert.match(t[3]!, /^Dos 29 postos .* \(28 com leitura até a referência\), 3 estão acima das cotas de referência\. Em emergência: Rio X A1 \(A1, Cidade\), nível em subida\. Em alerta: .*Rio X C3 \(C3, Cidade\), sem tendência \(sem a leitura de 1 h antes\), última leitura às 09h do dia 21\/12\/2026\./);
-  assert.match(t[3]!, /sem classificação: 2E-053\.$/);
-  assert.match(t[4]!, /^Pedem atenção operacional: Rio X A1 \(A1, Cidade\) em emergência, com nível em subida; nível em subida em Rio X B2 \(B2, Cidade\), em alerta; Jaguari com 100,00% do volume útil\.$/);
+test('diagnóstico: resumo do sumário na ordem das seções, só com os dados (sem dado não vira zero, normal nem parado)', () => {
+  const t = textosDiagnostico(completo(), REF + 10 * 60_000).situacao;
+  assert.match(t, /^Às 11h10 do dia 21\/12\/2026, a chuva média observada na UGRHI 02 foi de 3,1 mm nas últimas 24 h, sem leitura válida dos pluviômetros nas últimas 3 h\./);
+  assert.match(t, /maior acumulado em 24 h foi de 31,3 mm em Guaratinguetá \(Jd\. Benedito\)/);
+  assert.match(t, /2,4 mm nas próximas 24 h \(previsão indisponível para as próximas 72 h\)/);
+  assert.doesNotMatch(t, /postos? com leitura\)/); // sem a contagem de postos (pedido da Sala)
+  // reservatórios em lista, um por linha
+  assert.ok(
+    t.includes(
+      [
+        'As médias diárias de 20/12/2026, disponibilizadas pelo Sistema de Acompanhamento de Reservatórios (SAR/ONS), indicam as seguintes condições dos reservatórios de regularização da bacia do rio Paraíba do Sul:',
+        '- Paraibuna/Paraitinga: 62,49% do volume útil (+4,37 p.p. em 7 dias), afluência de 223,9 m³/s e defluência de 32,0 m³/s;',
+        '- Santa Branca: sem dado de volume útil, sem dado de afluência e defluência de 31,0 m³/s;',
+        '- Jaguari: 100,00% do volume útil (0,00 p.p. em 7 dias), afluência de 64,3 m³/s e defluência de 26,0 m³/s;',
+        '- Funil: 67,71% do volume útil (−3,11 p.p. em 7 dias), afluência de 423,1 m³/s e defluência de 589,0 m³/s.',
+        'Em Santa Cecília, sem dado da vazão bombeada para o Guandu, e a defluência para o Rio Paraíba do Sul, de 611,0 m³/s. Sem dado da Sabesp nem do SSD para a transposição Jaguari → Atibainha (o que não quer dizer que esteja parada).',
+      ].join('\n'),
+    ),
+  );
+  assert.match(t, /\nReferências operacionais \(Resolução Conjunta nº 1\.382\/2015\): volume útil abaixo do mínimo do 1º estágio em Paraibuna \(62,49%; mínimo de 80%\); sem dado de cota de Paraibuna para o mínimo operacional normal; nenhuma defluência média do dia abaixo da vazão mínima; .*sem dado de defluência em Santa Branca, Pereira Passos e Bombeamento Guandu\.\n/);
+  // pontos no texto do modelo da Sala
+  assert.ok(
+    t.includes(
+      [
+        'Dos 29 postos fluviométricos monitorados na UGRHI 02 com cotas de referência cadastradas no SIBH, três apresentam níveis acima das respectivas cotas de referência:',
+        '- Emergência: Rio X A1 (A1), em Cidade, com tendência de subida.',
+        '- Alerta: Rio X B2 (B2), em Cidade, com tendência de subida; e Rio X C3 (C3), em Cidade, sem tendência (sem a leitura de 1 h antes) e última leitura às 09h de 21/12/2026.',
+        'Pedem atenção operacional:',
+      ].join('\n'),
+    ),
+  );
+  // posto sem leitura não entra no texto (pedido da Sala, 21/12)
+  assert.doesNotMatch(t, /Sem leitura|2E-053/);
+  assert.match(
+    t,
+    /\nPedem atenção operacional: Rio X A1 \(A1\), em Cidade, em emergência, com tendência de subida; Rio X B2 \(B2\), em Cidade, em alerta, com tendência de subida; Jaguari, com 100,00% do volume útil; e Paraibuna, com volume útil abaixo do mínimo do 1º estágio da Resolução 1\.382\/2015\.\n/,
+  );
+  assert.match(t, /monitoradas continuamente pela Sala de Situação Alfredo Pisani\.$/);
 });
 
-test('diagnóstico: transposição parada só com 0 no SSD; seções não consultadas saem como sem dado', () => {
+test('diagnóstico: transposição da Sabesp ou do SSD (um ou outro), parada só com 0; seções não consultadas saem como sem dado', () => {
   const d = completo();
+  d.diagrama!.valores['44:3'] = { valor: 7.789, data: '2026-12-21' };
+  d.diagrama!.fonteTransposicao = 'Sabesp';
+  const daSabesp = textosDiagnostico(d, REF).situacao;
+  assert.match(daSabesp, /A transposição Jaguari → Atibainha registrou média de 7,79 m³\/s nas 24 h até as 07h de 21\/12\/2026 \(Sabesp\)\./);
+  assert.doesNotMatch(daSabesp, /SSD/);
+  d.diagrama!.fonteTransposicao = 'SSD';
+  assert.match(textosDiagnostico(d, REF).situacao, /registrou média de 7,79 m³\/s em 21\/12\/2026 \(SSD\)\./);
   d.diagrama!.valores['44:3'] = { valor: 0, data: '2026-12-21' };
   assert.match(textosDiagnostico(d, REF).situacao, /transposição Jaguari → Atibainha está parada \(0 m³\/s no SSD em 21\/12\/2026\)/);
+  d.diagrama!.fonteTransposicao = 'Sabesp';
+  assert.match(textosDiagnostico(d, REF).situacao, /está parada \(0 m³\/s na Sabesp nas 24 h até as 07h de 21\/12\/2026\)/);
+  // sem operação, com a última operação (texto da Sala, 21/12/2026); leitura residual (0,01) também é sem operação
+  d.diagrama!.valores['44:3'] = { valor: 0.01, data: '2026-12-21' };
+  d.diagrama!.ultimaTransposicao = { fonte: 'Sabesp', desde: '2026-11-16', ultima: { data: '2026-11-15', valor: 4.132 } };
+  assert.match(
+    textosDiagnostico(d, REF).situacao,
+    /A transposição Jaguari–Atibainha permanece sem operação desde 16\/11\/2026; o último valor de vazão transposta, de 4,13 m³\/s, foi registrado em 15\/11\/2026\./,
+  );
+  d.diagrama!.ultimaTransposicao = { fonte: 'Sabesp', desde: '2025-12-21', ultima: null };
+  assert.match(textosDiagnostico(d, REF).situacao, /permanece sem operação, sem vazão transposta registrada desde 21\/12\/2025 \(início dos dados consultados\)\./);
+  // a série não respondeu: sem operação pelo valor do dia, sem inventar a data
+  d.diagrama!.valores['44:3'] = { valor: 0, data: '2026-12-21' };
+  d.diagrama!.ultimaTransposicao = null;
+  assert.match(textosDiagnostico(d, REF).situacao, /está sem operação \(0 m³\/s na Sabesp nas 24 h até as 07h de 21\/12\/2026\), sem dado da data do último valor de vazão transposta\./);
   const vazio = textosDiagnostico({}, REF).situacao;
   assert.match(vazio, /a chuva na UGRHI 02 não foi consultada neste sumário \(sem dado\)/);
+  assert.match(vazio, /Os reservatórios e as usinas não foram consultados neste sumário/);
   assert.match(vazio, /transposição Jaguari → Atibainha não foi consultada/);
   assert.match(vazio, /Sem dado para avaliar os postos fluviométricos e o volume dos reservatórios\./);
-  assert.doesNotMatch(vazio, /nenhum está|Nenhum dos|parada|fechad|normal/);
+  assert.doesNotMatch(vazio, /nenhum|Nenhum|Não há|parada|fechad|normal|Referências operacionais/);
   // SIBH sem resposta: não diz que os pluviômetros estavam sem leitura
   d.hidromet = { ...ok, ok: false, chuva: [{ horas: 3, media: null, postos: 0, zeros: 0, semLeitura: null, maior: null }], previsao: [] };
   d.pontos = { ...ok, ok: false, linhas: [], tabela: [], comCota: 0, comLeitura: 0, normais: 0, semLeitura: [] };
   const t = textosDiagnostico(d, REF).situacao;
   assert.match(t, /não estava disponível no SIBH na coleta \(sem dado\)\. Previsão do tempo indisponível/);
   assert.match(t, /Sem dados dos postos fluviométricos do SIBH na coleta: não é possível dizer/);
-  assert.match(t, /Pede atenção operacional: Jaguari com 100,00% do volume útil\. Sem dado para avaliar os postos fluviométricos\./);
+  assert.match(t, /Pedem atenção operacional: Jaguari, com 100,00% do volume útil; e Paraibuna, com volume útil abaixo do mínimo do 1º estágio da Resolução 1\.382\/2015\. Sem dado para avaliar os postos fluviométricos\./);
+});
+
+test('transposição: última operação na série diária (leitura residual não conta; a série pode acabar antes do valor do dia)', () => {
+  // a série da Sabesp/SSD de 08/11 a 21/12/2026: operação até 15/11, zero desde 16/11, 0,01 em 09 e 10/12
+  const serie: { data: string; valor: number }[] = [
+    ['2026-11-13', 6.339],
+    ['2026-11-14', 4.867],
+    ['2026-11-15', 4.132],
+    ['2026-11-16', 0],
+    ['2026-11-17', 0],
+    ['2026-12-09', 0.01],
+    ['2026-12-10', 0.01],
+    ['2026-12-11', 0],
+    ['2026-12-21', 0],
+    ['2026-12-22', 5], // depois da data: fora
+  ].map(([data, valor]) => ({ data: data as string, valor: valor as number }));
+  assert.deepEqual(ultimaOperacao(serie, '2026-12-21', 'Sabesp'), { fonte: 'Sabesp', desde: '2026-11-16', ultima: { data: '2026-11-15', valor: 4.132 } });
+  // nenhum dia com operação: desde o início da série (nunca antes dela)
+  assert.deepEqual(ultimaOperacao(serie.slice(3, 9), '2026-12-21', 'SSD'), { fonte: 'SSD', desde: '2026-11-16', ultima: null });
+  // a série termina no último dia com operação: desde o dia do valor atual
+  assert.deepEqual(ultimaOperacao(serie.slice(0, 3), '2026-12-21', 'Sabesp'), { fonte: 'Sabesp', desde: '2026-12-21', ultima: { data: '2026-11-15', valor: 4.132 } });
+  assert.equal(ultimaOperacao([], '2026-12-21', 'Sabesp'), null);
 });
 
 test('diagnóstico: sem nada acima das cotas e sem reservatório cheio, diz só sobre o que foi consultado', () => {
   const d = completo();
   d.pontos = { ...ok, linhas: [], tabela: [], comCota: 29, comLeitura: 29, normais: 29, semLeitura: [] };
   d.estruturas!.linhas = d.estruturas!.linhas.map((l) => (l.ons === 'PBJAGU' ? { ...l, volume: 99.5 } : l));
-  const t = textosDiagnostico(d, REF).situacao.split('\n');
-  assert.match(t[3]!, /\(29 com leitura até a referência\), nenhum está acima das cotas de referência\.$/);
-  assert.equal(t[4], 'Entre os postos com leitura, nenhum está em emergência ou extravasamento nem acima das cotas com nível em subida; nenhum dos reservatórios Paraibuna/Paraitinga, Jaguari e Funil está com 100% ou mais do volume útil.');
+  const t = textosDiagnostico(d, REF).situacao;
+  assert.match(t, /cotas de referência cadastradas no SIBH, nenhum apresenta nível acima das respectivas cotas de referência\.\n/);
+  assert.match(
+    t,
+    /\nPede atenção operacional: Paraibuna, com volume útil abaixo do mínimo do 1º estágio da Resolução 1\.382\/2015\. Não há posto em emergência ou extravasamento nem acima das cotas com tendência de subida, nem reservatório com 100% ou mais do volume útil\.\n/,
+  );
 });
 
 test('referências operacionais: valores do ONS ao lado da Resolução 1.382 (Guandu pela vazão bombeada; sem dado não vira zero)', () => {
@@ -295,11 +367,12 @@ test('referências operacionais: valores do ONS ao lado da Resolução 1.382 (Gu
   assert.deepEqual(r.paraibuna, { cota: 707.98, minimo: 694.6, folga: 13.38 });
   assert.equal(
     textoReferencias(r, '2026-12-20'),
-    'Paraibuna: cota de 707,98 m (média de 20/12/2026), 13,38 m acima do mínimo operacional normal (694,60 m). Volume útil abaixo do mínimo de referência do 1º estágio: Paraibuna (62,49%; mínimo de 80%). Sem dado de volume útil para comparar com os estágios: Jaguari.',
+    // uma frase por linha (o texto vai numa caixa de destaque)
+    'Paraibuna: cota de 707,98 m (média de 20/12/2026), 13,38 m acima do mínimo operacional normal (694,60 m).\nVolume útil abaixo do mínimo de referência do 1º estágio: Paraibuna (62,49%; mínimo de 80%).\nSem dado de volume útil para comparar com os estágios: Jaguari.',
   );
   // defluência média abaixo da mínima e volume abaixo do 2º estágio
   const baixo = { ...r, linhas: r.linhas.map((l) => (l.nome === 'Funil' ? { ...l, defluencia: 65, volume: 25, faixa: 3 } : l.nome === 'Paraibuna' ? { ...l, volume: 30, faixa: 2 } : l)) };
-  assert.match(textoReferencias(baixo, null), /1º estágio: Paraibuna \(30,00%; mínimo de 80%, abaixo também do mínimo do 2º estágio\) e Funil \(25,00%; mínimo de 30%, abaixo também do mínimo do 3º estágio\)\. .*Defluência média do dia abaixo da vazão mínima da resolução: Funil \(65,0 m³\/s; mínima de 70 m³\/s\)\.$/);
+  assert.match(textoReferencias(baixo, null), /1º estágio: Paraibuna \(30,00%; mínimo de 80%, abaixo também do mínimo do 2º estágio\) e Funil \(25,00%; mínimo de 30%, abaixo também do mínimo do 3º estágio\)\.\n[\s\S]*Defluência média do dia abaixo da vazão mínima da resolução: Funil \(65,0 m³\/s; mínima de 70 m³\/s\)\.$/);
   // ONS fora: as referências ficam e os valores saem sem dado (null), nunca zero
   const vazio = referenciasOperacionais([]);
   assert.equal(vazio.linhas.length, 7);
@@ -309,6 +382,6 @@ test('referências operacionais: valores do ONS ao lado da Resolução 1.382 (Gu
   assert.deepEqual(vazio.paraibuna, { cota: null, minimo: 694.6, folga: null });
   assert.equal(
     textoReferencias(vazio, null),
-    'Paraibuna: sem dado de cota no ONS para comparar com o nível mínimo operacional normal (694,60 m). Sem dado de volume útil para comparar com os estágios: Paraibuna, Santa Branca, Jaguari e Funil.',
+    'Paraibuna: sem dado de cota no ONS para comparar com o nível mínimo operacional normal (694,60 m).\nSem dado de volume útil para comparar com os estágios: Paraibuna, Santa Branca, Jaguari e Funil.',
   );
 });

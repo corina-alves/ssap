@@ -1,4 +1,4 @@
-import { aplica, DIAS_VARIACAO, ESTRUTURAS, type Estrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
+import { aplica, DIAS_VARIACAO, ESTRUTURAS, TRANSPOSICAO_MINIMA, type Estrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
 import { ultimoDia, type DiaOns } from '../integracoes/ons';
@@ -301,15 +301,50 @@ export type Pontos = Coleta & {
 /**
  * Valores do diagrama simplificado (conteudo/diagrama-paraiba-sumario.ts) no
  * instante da referência, nas chaves do painel: ONS (<local>:<variável>, médias
- * do último dia publicado), SSD (44:3, a transposição) e postos do SIBH
- * (sibh-nivel/vazao/situacao/cota-*:<id>).
+ * do último dia publicado), a transposição (44:3, chave do SSD; ver
+ * FonteTransposicao) e postos do SIBH (sibh-nivel/vazao/situacao/cota-*:<id>).
  */
 export type DiagramaParaiba = Coleta & {
   data: string;
   /** instante da situação (ISO) */
   instante: string;
   valores: Record<string, { valor: number; data: string; hora?: string } | null>;
+  /** de onde veio a transposição (44:3); ausente nas coletas de antes de 21/12/2026, que eram só do SSD */
+  fonteTransposicao?: FonteTransposicao;
+  /** só com a transposição sem operação: a última operação (ver UltimaTransposicao); null: procurada, sem resposta das fontes; ausente: não procurada */
+  ultimaTransposicao?: UltimaTransposicao | null;
 };
+
+/**
+ * A última operação da transposição, com ela sem operação (abaixo de
+ * TRANSPOSICAO_MINIMA) na data: na série diária da mesma fonte (Sabesp; na
+ * falta, SSD), o último dia com operação (`ultima`) e o primeiro sem operação
+ * depois dele (`desde`). Sem `ultima`: nenhum dia com operação na série, que
+ * começa em `desde` (pedido da Sala, 21/12/2026).
+ */
+export type UltimaTransposicao = { fonte: 'Sabesp' | 'SSD'; desde: string; ultima: { data: string; valor: number } | null };
+
+/**
+ * UltimaTransposicao na série diária até `data` (o dia do valor atual, sem
+ * operação). Sem consulta: serve para testes. null: série vazia.
+ */
+export function ultimaOperacao(pontos: { data: string; valor: number }[], data: string, fonte: 'Sabesp' | 'SSD'): UltimaTransposicao | null {
+  const ps = pontos.filter((p) => p.data <= data).sort((a, b) => a.data.localeCompare(b.data));
+  if (!ps.length) return null;
+  let i = ps.length - 1;
+  while (i >= 0 && ps[i]!.valor < TRANSPOSICAO_MINIMA) i--;
+  if (i < 0) return { fonte, desde: ps[0]!.data, ultima: null };
+  // o primeiro dia sem operação depois dela; se a série acaba operando (publicada antes do valor atual), o dia do valor atual
+  return { fonte, desde: ps[i + 1]?.data ?? data, ultima: { data: ps[i]!.data, valor: ps[i]!.valor } };
+}
+
+/**
+ * Fonte da transposição Jaguari → Atibainha: a API da Sabesp (EEAB Jaguari; o
+ * dia D é a média das 24 h até as 07h de D) e, só se ela estiver fora ou sem o
+ * valor, o SSD. Um ou outro, nunca os dois (pedido da Sala, 21/12/2026).
+ * null: nenhum dos dois tinha o valor.
+ */
+export type FonteTransposicao = 'Sabesp' | 'SSD' | null;
 
 /** O que foi coletado, por seção (cada uma atualizada à parte). */
 export type DadosSumario = {

@@ -154,36 +154,5 @@
 @media(prefers-reduced-motion:reduce){.public-page a.sibh-btn-chuva::after{animation:none}}
 @media(max-width:576px){.sibh-now-acoes{justify-content:flex-start;width:100%}.public-page a.sibh-btn-chuva{flex:1 1 100%}}
 
-/* Mudanças de estado dos rios e piscinões (notificações da Defesa Civil), dentro do card do Chuva Agora.
-   Vermelho = agravamento, verde = recuo; os selos usam as cores das situações (.sibh-nv--*). */
+/* Cor da situação normal (as outras estão com os níveis dos rios) */
 .sibh-nv--normal{--cor-nv:#2e9e4f;--fundo-nv:#e3f4e7;--texto-nv:#1b6b34}
-.hp-mudancas{margin-top:16px}
-.hp-mudancas__sino{color:#b42318}
-.hp-mudancas__vazio{margin:0;padding:10px 15px;color:#4d6b5a;font-size:.74rem}.hp-mudancas__vazio .bi{color:#2e9e4f}
-.hp-mudancas__lista{margin:0;padding:0;list-style:none}
-.hp-mudancas__item{display:flex;align-items:flex-start;gap:10px;padding:10px 15px;border-left:4px solid var(--cor-mud);border-bottom:1px solid #eef3f6}
-.hp-mudancas__item:last-child{border-bottom:0}
-.hp-mudancas__item--agravamento{--cor-mud:#c62828}
-.hp-mudancas__item--recuo{--cor-mud:#2e7d32}
-.hp-mudancas__seta{color:var(--cor-mud);font-size:1.1rem;line-height:1.2}
-.hp-mudancas__corpo{min-width:0}
-.hp-mudancas__corpo p{margin:0 0 3px;color:#1b2733;font-size:.82rem;font-weight:600}
-.hp-mudancas__corpo small{display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:#6b7c8c;font-size:.68rem}
-.hp-mudancas__selo{padding:0 7px;border-radius:999px;background:var(--fundo-nv);color:var(--texto-nv);border:1px solid var(--cor-nv);font-weight:700}
-/* Cartão "Mudanças de estado" na fileira de números do Chuva Agora (4 cartões) */
-.sibh-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media(max-width:992px){.sibh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:576px){.sibh-metrics>:last-child{grid-column:auto}}
-.sibh-metric--link{display:block;text-decoration:none;transition:box-shadow .15s,transform .15s}
-.sibh-metric--link:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(16,42,67,.10)}
-.sibh-metric--link:focus-visible{outline:3px solid rgba(10,70,119,.35);outline-offset:2px}
-.sibh-metric.is-agravamento{--cor-m:#c62828;--fundo-m:#fde7e7}
-.sibh-metric.is-agravamento strong{color:#b42318}
-.sibh-metric.is-recuo{--cor-m:#2e7d32;--fundo-m:#e3f4e7}
-.sibh-metric.is-recuo strong{color:#1b6b34}
-.sibh-metric.is-calmo{--cor-m:#7a8b9b;--fundo-m:#f1f5f8}
-.sibh-metric.is-calmo strong{color:#4d5e6c}
-.sibh-metric .hp-agrav{color:#b42318}
-.sibh-metric .hp-recuo{color:#1b6b34}
-#hp-mudancas{scroll-margin-top:90px}
-@media(prefers-reduced-motion:reduce){.sibh-metric--link{transition:none}.sibh-metric--link:hover{transform:none}}
