@@ -1,7 +1,7 @@
 import 'server-only';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, type Diagrama } from '@/conteudo/diagramas-unifilares';
-import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
+import { AREAS_CHUVA, gradePrevisao, RADARES_PIRACICABA, RESERVATORIOS, type PostoJusante, type PeriodoCheia, type ReferenciaPae, type Secao } from '@/conteudo/sumario-cantareira';
 import { pontosCantareira, valoresDiagramaComSabesp } from '../hidrologia/represas-sabesp';
 import { horaSp, leiturasDe } from '../hidrologia/cantareira-operacao';
 import { pontosDiarios, valoresDiagrama, VAR } from '../hidrologia/painel-interativo';
@@ -358,7 +358,7 @@ export function coletarDiagrama(instante: number): Promise<ValoresDiagrama> {
 // ---------------------------------------------------------------- entrada
 
 /** O que vem da configuração do sumário (lib/acesso/sumario-cantareira.ts): postos a jusante e referências do PAE. */
-export type ContextoColeta = { postos: PostoJusante[]; pae: ReferenciaPae[] };
+export type ContextoColeta = { postos: PostoJusante[]; pae: ReferenciaPae[]; periodo: PeriodoCheia };
 
 /** Coleta uma seção (com prazo: fonte lenta não segura a tela). */
 export function coletarSecao(secao: Secao, ref: number, ctx: ContextoColeta): Promise<NonNullable<DadosSumario[Secao]>> {
@@ -378,8 +378,9 @@ export function coletarSecao(secao: Secao, ref: number, ctx: ContextoColeta): Pr
     case 'pae':
       // da configuração (sem API): guardada no sumário como estava na coleta
       return Promise.resolve({
-        ...coleta('Configuração do sumário (referências do PAE)'),
+        ...coleta('Configuração do sumário (referências de cheia)'),
         linhas: ctx.pae.map((l) => ({ ...l })),
+        periodo: ctx.periodo,
       } satisfies ReferenciasPae);
   }
 }

@@ -121,14 +121,14 @@ async function lerPlanilha(sistema: string): Promise<Operacional> {
 
 /**
  * Operacional (%) de dez–mai do Cantareira por reservatório (local do SSD): a
- * meta de armazenamento máximo das referências operacionais do Sumário
- * Executivo do Cantareira (as configuradas ou as do modelo da Sala: Jaguari/
- * Jacareí 95,1, Cachoeira 68,6, Atibainha 81,7 e Paiva Castro 72,9), os mesmos
- * valores do sumário (pedido da Sala, 22/12/2026). Reservatório sem meta
- * configurada fica com o da planilha.
+ * meta de armazenamento máximo das referências de cheia de dezembro a maio do
+ * Sumário Executivo do Cantareira (as da Sala desde 22/12/2026: Jaguari/Jacareí
+ * 95,7, Cachoeira 69,7, Atibainha 81,7 e Paiva Castro 87,5; ou as que o
+ * operador mudou), os mesmos valores do sumário (pedido da Sala, 22/12/2026).
+ * Reservatório sem meta fica com o da planilha.
  */
 async function chuvosoDoSumario(): Promise<Map<number, number>> {
-  const refs = await referenciasPae().catch(() => []);
+  const refs = await referenciasPae('dez-mai').catch(() => []);
   return new Map(refs.flatMap((r): [number, number][] => (r.meta === null ? [] : [[r.space, r.meta]])));
 }
 

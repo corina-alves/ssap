@@ -149,15 +149,59 @@ export const ESQUEMA_IMAGEM = '/acesso/sumario_cantareira/esquema-reservatorios-
 /**
  * Linha da tabela "Referências operacionais para controle de cheias" (modelo
  * da Sala de 14/12/2026): a meta de armazenamento máximo (volume de espera, %)
- * e a cota-alvo (m) de cada barragem. A cota-alvo é o "nível de água máximo
- * operacional" da Res. ANA/DAEE 614/2010, definido mensalmente pelo DAEE. Não
- * vêm de API: ficam em configuracoes (CHAVE_PAE), o operador atualiza, e cada
- * sumário guarda os valores do momento. Vazão, armazenamento e cota atuais vêm
- * do Sistema Produtor (SSD).
+ * e a cota de cheia (m) de cada barragem (até 21/12/2026, a cota-alvo). Desde
+ * 22/12/2026 os valores são os da Sala por período (REFERENCIAS_CHEIA); o
+ * operador pode mudar os do período em configuracoes (CHAVE_PAE_CHEIA), e cada
+ * sumário guarda os valores do momento. Não vêm de API. Vazão, armazenamento e
+ * cota atuais vêm do Sistema Produtor (SSD).
  */
-export type ReferenciaPae = { nome: string; space: number; meta: number | null; cotaAlvo: number | null };
-export const CHAVE_PAE = 'sumario-cantareira.pae';
+export type ReferenciaPae = {
+  nome: string;
+  space: number;
+  meta: number | null;
+  /** Cota de cheia (m) desde 22/12/2026; antes, a cota-alvo. O nome do campo ficou: é o que os sumários gravados guardam. */
+  cotaAlvo: number | null;
+};
 /**
+ * Referências do operador por período ({ 'dez-mai': [...], 'jun-nov': [...] }), no lugar das da Sala. A chave
+ * antiga (sumario-cantareira.pae, uma meta e uma cota-alvo por barragem, até 21/12/2026) não é mais lida.
+ */
+export const CHAVE_PAE_CHEIA = 'sumario-cantareira.pae-cheia';
+
+/** Período das referências de cheia (Sala, 22/12/2026): dezembro a maio e junho a novembro. */
+export type PeriodoCheia = 'dez-mai' | 'jun-nov';
+export const PERIODOS_CHEIA: readonly PeriodoCheia[] = ['dez-mai', 'jun-nov'];
+export const ehPeriodoCheia = (s: unknown): s is PeriodoCheia => s === 'dez-mai' || s === 'jun-nov';
+export const ROTULO_PERIODO_CHEIA: Record<PeriodoCheia, string> = { 'dez-mai': 'dezembro a maio', 'jun-nov': 'junho a novembro' };
+/** Período do mês (1–12). */
+export const periodoCheiaDoMes = (mes: number): PeriodoCheia => (mes === 12 || mes <= 5 ? 'dez-mai' : 'jun-nov');
+/** Período do instante (mês em Brasília). */
+export const periodoCheiaEm = (ms: number): PeriodoCheia => periodoCheiaDoMes(Number(new Date(ms - 3 * 3_600_000).toISOString().slice(5, 7)));
+
+/**
+ * Referências operacionais para controle de cheias passadas pela Sala em 22/12/2026: meta de armazenamento
+ * máximo (%) e cota de cheia (m) de cada barragem. Cachoeira e Atibainha mudam de dezembro a maio para junho
+ * a novembro (a Sala escreveu "jun-jan"; vale o resto do ano); Jaguari/Jacareí e Paiva Castro, o ano todo. O
+ * nível máximo normal (NMN, 100%) de cada uma é o de NIVEL_MAXIMO_NORMAL (os mesmos da Sala: 844,00; 821,88;
+ * 786,72; 745,61 m).
+ */
+export const REFERENCIAS_CHEIA: Record<PeriodoCheia, ReferenciaPae[]> = {
+  'dez-mai': [
+    { nome: 'Jaguari/Jacareí', space: 20, meta: 95.7, cotaAlvo: 843.3 },
+    { nome: 'Cachoeira', space: 15, meta: 69.7, cotaAlvo: 819.33 },
+    { nome: 'Atibainha', space: 12, meta: 81.7, cotaAlvo: 785.9 },
+    { nome: 'Paiva Castro', space: 22, meta: 87.5, cotaAlvo: 745.4 },
+  ],
+  'jun-nov': [
+    { nome: 'Jaguari/Jacareí', space: 20, meta: 95.7, cotaAlvo: 843.3 },
+    { nome: 'Cachoeira', space: 15, meta: 83.6, cotaAlvo: 820.253 },
+    { nome: 'Atibainha', space: 12, meta: 87.0, cotaAlvo: 786.14 },
+    { nome: 'Paiva Castro', space: 22, meta: 87.5, cotaAlvo: 745.4 },
+  ],
+};
+/**
+ * As barragens da tabela, nesta ordem. Os valores são os do modelo de 14/12/2026 e só servem aos sumários
+ * gravados antes de 15/12/2026 sem Jaguari/Jacareí (linhasPae); os novos usam REFERENCIAS_CHEIA.
  * Valores do modelo enviado pela Sala em 14/12/2026 (tabela de 11/12/2026), até o operador mudar.
  * Jaguari/Jacareí entrou a pedido da Sala em 15/12/2026: meta de 95,1% informada pela Sala;
  * cota-alvo pela Res. 614/2010, que não fixa cota máxima operacional para ele (art. 1º, §3º;
@@ -193,6 +237,10 @@ export const linhasPae = (gravadas: ReferenciaPae[] | undefined): ReferenciaPae[
  *            §2º: em Atenção com previsão de violar a vazão de restrição, pode
  *            ser considerada Emergencial, a critério da Sabesp (não é automático).
  * O estado do Sistema é o do reservatório mais grave ("um ou mais reservatórios").
+ * Regra da Sala (22/12/2026), a mesma com a cota de cheia no lugar da cota-alvo:
+ * Normal com a cota atual abaixo da cota de cheia (igual a ela também, art. 3º);
+ * Atenção acima da cota de cheia e até o nível máximo normal (NMN, 100%);
+ * Emergência acima do NMN.
  */
 export const RES_614 = 'Res. Conjunta ANA/DAEE nº 614/2010';
 /** Níveis de água máximos normais (m), Anexo 1, item 2, por local do SSD. */
@@ -207,7 +255,7 @@ const GRAVIDADE_OPERACAO: SituacaoOperacao[] = ['normal', 'atencao', 'emergencia
 
 /**
  * Situação de um reservatório pela Res. 614/2010 (arts. 3º a 5º). null: sem a
- * cota atual ou sem o nível que decide (a cota-alvo, abaixo do máximo normal).
+ * cota atual ou sem o nível que decide (a cota de cheia, abaixo do máximo normal).
  */
 export function situacaoOperacao(cota: number | null, maxOperacional: number | null, maxNormal: number | null): SituacaoOperacao | null {
   if (cota === null || maxNormal === null) return null;

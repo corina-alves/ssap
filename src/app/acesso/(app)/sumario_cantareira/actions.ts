@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { ehSecao, PAE_PADRAO } from '@/conteudo/sumario-cantareira';
+import { ehPeriodoCheia, ehSecao, PAE_PADRAO, ROTULO_PERIODO_CHEIA } from '@/conteudo/sumario-cantareira';
 import type { EstadoAdmin } from '@/lib/admin/estado';
 import {
   alterarReferencia,
@@ -115,17 +115,19 @@ function numeroCampo(f: FormData, k: string): number | null {
   return t ? Number(t) : null;
 }
 
-/** Referências do PAE: meta_<local> e alvo_<local> de cada barragem. */
+/** Referências de cheia do período (campo periodo): meta_<local> e alvo_<local> (cota de cheia) de cada barragem. */
 export async function paeAcao(_: EstadoAdmin, f: FormData): Promise<EstadoAdmin> {
   const { a, sala, origem } = await contexto();
   const id = idDe(f);
+  const periodo = f.get('periodo');
+  if (!ehPeriodoCheia(periodo)) return resposta(['Período das referências inválido.'], '', id ? `${BASE}/${id}` : BASE);
   const linhas = PAE_PADRAO.map((p) => ({
     space: p.space,
     meta: numeroCampo(f, `meta_${p.space}`),
     cotaAlvo: numeroCampo(f, `alvo_${p.space}`),
   }));
-  const erros = await salvarReferenciasPae(a, sala.id, linhas, origem);
+  const erros = await salvarReferenciasPae(a, sala.id, periodo, linhas, origem);
   // o rascunho aberto já sai com as referências novas
   if (!erros.length && id) erros.push(...(await atualizarSecoes(a, id, sala.id, 'pae', origem)));
-  return resposta(erros, 'Referências do PAE salvas e tabela atualizada.', id ? `${BASE}/${id}` : BASE);
+  return resposta(erros, `Referências de cheia de ${ROTULO_PERIODO_CHEIA[periodo]} salvas e tabela atualizada.`, id ? `${BASE}/${id}` : BASE);
 }

@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import '@/styles/acesso/painel-interativo.css';
 import '@/styles/acesso/sumario-cantareira.css';
 import { Cabecalho } from '@/components/acesso/pecas';
+import { periodoCheiaEm } from '@/conteudo/sumario-cantareira';
 import { idTipoBoletim } from '@/lib/acesso/api';
 import {
   obterSumario,
@@ -32,15 +33,12 @@ export default async function SumarioCantareira({ params }: { params: Promise<{ 
   const sala = await exigirSala(SALA_SUMARIO_CANTAREIRA, PERMISSAO_SUMARIO_CANTAREIRA);
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const [s, postosAtuais, paeAtual, idTipo] = await Promise.all([
-    obterSumario(id, sala.id),
-    postosConfigurados(),
-    referenciasPae(),
-    idTipoBoletim(sala.id, TIPO_SUMARIO_CANTAREIRA),
-  ]);
+  const [s, postosAtuais, idTipo] = await Promise.all([obterSumario(id, sala.id), postosConfigurados(), idTipoBoletim(sala.id, TIPO_SUMARIO_CANTAREIRA)]);
   if (!s) notFound();
   const editavel = s.status === 'rascunho';
   const ref = s.referencia.getTime();
+  // as referências de cheia do período da referência deste sumário (dez–mai ou jun–nov), para o formulário
+  const paeAtual = await referenciasPae(periodoCheiaEm(ref));
 
   return (
     <>

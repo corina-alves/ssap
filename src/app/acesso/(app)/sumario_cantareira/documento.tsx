@@ -27,7 +27,9 @@ import {
   NIVEL_MAXIMO_NORMAL,
   RES_614,
   RESERVATORIOS,
+  periodoCheiaEm,
   ROTULO_OPERACAO,
+  ROTULO_PERIODO_CHEIA,
   situacaoOperacao,
   type PostoJusante,
   type ReferenciaPae,
@@ -35,6 +37,9 @@ import {
 import type { AreaChuva, DadosSumario, LinhaDescarga, LinhaPosto, ValorDia } from '@/lib/boletins-sala/sumario-cantareira-regras';
 import { DESCARGAS_RECOMENDADAS, statusDescarga, textosDiagnostico } from '@/lib/boletins-sala/sumario-cantareira-textos';
 import { ConfigurarPae, ConfigurarPostos } from './componentes';
+
+/** Cota de cheia: 2 casas, ou 3 quando a referência tem (820,253 m). */
+const fmtCota = (v: number) => fmt(v, Math.round(v * 1000) % 10 ? 3 : 2);
 import { DiagramaSumario } from './diagrama';
 
 /**
@@ -115,8 +120,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
     .sort()
     .at(-1);
   const diag = textosDiagnostico(dados, referenciaMs);
-  // situação de operação para controle de cheias (Res. ANA/DAEE 614/2010) com os valores que valem na tabela
-  // (os do operador, se ele mudou a cota atual ou a cota-alvo); fora de outubro a junho a resolução não se aplica
+  // situação de operação para controle de cheias (Res. ANA/DAEE 614/2010, com a cota de cheia da Sala desde 22/12/2026) com os
+  // valores que valem na tabela (os do operador, se ele mudou a cota atual ou a cota de cheia); fora de outubro a junho não se aplica
   const noPeriodo = emControleDeCheias(Number(new Date(referenciaMs - 3 * HORA).toISOString().slice(5, 7)));
   const valeNumero = (k: string, auto: number | null) => (Object.hasOwn(edicoes, k) ? numeroDe(edicoes[k]!) : auto);
   const situacaoDe = (p: ReferenciaPae) => {
@@ -126,9 +131,10 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   };
   // referências do PAE: as 4 barragens, com os valores gravados no sumário (a que o sumário não gravou sai com os valores padrão)
   const linhasPae: ReferenciaPae[] = linhasPaeDe(pae?.linhas);
-  // Jaguari/Jacareí: a Res. 614/2010 não fixa cota máxima operacional para ele; cota-alvo igual ao nível máximo normal (nota abaixo da tabela)
+  // Jaguari/Jacareí nos sumários de antes de 22/12/2026: a Res. 614/2010 não fixa cota máxima operacional para ele; cota igual ao
+  // nível máximo normal (nota abaixo da tabela). Desde então, a cota de cheia da Sala (843,30 m)
   const jaguariSemEspera = linhasPae.find((p) => p.space === 20 && p.cotaAlvo === NIVEL_MAXIMO_NORMAL[20]);
-  // estado do Sistema: o do reservatório mais grave; sem cota-alvo, a barragem entra só pelo nível máximo normal
+  // estado do Sistema: o do reservatório mais grave; sem cota de cheia, a barragem entra só pelo nível máximo normal
   const estadoSistema = noPeriodo ? estadoDoSistema(linhasPae.map(situacaoDe)) : null;
   const autoEstado = `Estado de Operação do Sistema Cantareira para Controle de Cheias: ${estadoSistema ? ROTULO_OPERACAO[estadoSistema] : 'sem dados para definir'}`;
   const dataArmazenamento = reservatorios?.linhas
@@ -262,20 +268,28 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <table className="sc-tabela sc-tabela--pae">
             <thead>
               <tr>
-                <th>Represas</th>
-                <th>Vazão de Descarga Atual (m³/s)</th>
+                <th rowSpan={2}>Represas</th>
+                <th>Vazão de Descarga Atual</th>
                 <th>
                   Armazenamento Atual
-                  {dataArmazenamento ? ` – ${diaBr(dataArmazenamento)}` : ''} (%)
+                  {dataArmazenamento ? ` – ${diaBr(dataArmazenamento)}` : ''}
                 </th>
                 <th>
-                  Meta de Armazenamento Máximo (%) – <span className="sc-th-leve">Volumes de espera</span>
+                  Meta de Armazenamento Máximo – <span className="sc-th-leve">Volumes de espera</span>
                 </th>
-                <th>Cota-Atual (m)</th>
-                <th>Cota-Alvo (m)</th>
-                <th>
+                <th>Cota-Atual</th>
+                <th>Cota de Cheia</th>
+                <th rowSpan={2}>
                   Situação <span className="sc-th-leve">({RES_614.replace('Res. Conjunta ', '')})</span>
                 </th>
+              </tr>
+              {/* linha das unidades (pedido da Sala, 22/12/2026) */}
+              <tr className="sc-unidades">
+                <th>m³/s</th>
+                <th>%</th>
+                <th>%</th>
+                <th>m</th>
+                <th>m</th>
               </tr>
             </thead>
             <tbody>
@@ -299,7 +313,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                     <Ed k={`${k}:armaz`} tag="td" className={faixa} auto={autoArmaz} />
                     <Ed k={`${k}:meta`} tag="td" className={faixa} auto={autoMeta} dica="informar" />
                     <Ed k={`${k}:cota-atual`} tag="td" auto={l?.cota ? fmt(l.cota.valor) : ''} />
-                    <Ed k={`${k}:alvo`} tag="td" auto={p.cotaAlvo === null ? '' : fmt(p.cotaAlvo)} dica="informar" />
+                    <Ed k={`${k}:alvo`} tag="td" auto={p.cotaAlvo === null ? '' : fmtCota(p.cotaAlvo)} dica="informar" />
                     <Ed
                       k={`${k}:situacao`}
                       tag="td"
@@ -308,7 +322,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                       dica="informar"
                       titulo={
                         maxNormal
-                          ? `Normal: cota até a cota-alvo; Atenção: entre a cota-alvo e o nível máximo normal (${fmt(maxNormal)} m); Emergência: acima dele (${RES_614}).`
+                          ? `Normal: cota atual até a cota de cheia; Atenção: acima da cota de cheia e até o nível máximo normal (NMN, 100%: ${fmt(maxNormal)} m); Emergência: acima do NMN.`
                           : undefined
                       }
                     />
@@ -322,7 +336,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="pae.fonte"
             tag="p"
             className="sc-nota"
-            auto={`${noPeriodo ? `Situação (${RES_614}, arts. 3º a 5º): Operação Normal, cota atual igual ou abaixo da cota-alvo (nível de água máximo operacional do mês, definido pelo antigo DAEE); em Atenção, entre a cota-alvo e o nível máximo normal; em Emergência, acima do nível máximo normal (Anexo 1: ${linhasPae.map((p) => `${p.nome} ${fmt(NIVEL_MAXIMO_NORMAL[p.space] ?? null)} m`).join('; ')})` : `Fora do período de controle de cheias (outubro a junho, ${RES_614}, art. 1º)`}. Em amarelo: armazenamento atual acima da meta (volume de espera). Vazão descarregada, armazenamento e cota atual: Sistema Produtor/Sabesp${dataArmazenamento ? ` (dado de ${diaBr(dataArmazenamento)})` : ''}; meta e cota-alvo: referências configuradas no sumário.${jaguariSemEspera ? ` ${jaguariSemEspera.nome}: cota-alvo igual ao nível máximo normal (${fmt(jaguariSemEspera.cotaAlvo)} m, Anexo 1, item 2), pois a ${RES_614} não fixa cota máxima operacional para ele (art. 1º, § 3º, e Anexo 1, item 3, que tratam só de Cachoeira, Atibainha e Paiva Castro).` : ''}`}
+            auto={`${noPeriodo ? `Situação: Operação Normal com a cota atual até a cota de cheia; em Atenção, acima da cota de cheia e até o nível máximo normal (NMN, 100%); em Emergência, acima do NMN (${linhasPae.map((p) => `${p.nome} ${fmt(NIVEL_MAXIMO_NORMAL[p.space] ?? null)} m`).join('; ')}; ${RES_614}, arts. 3º a 5º)` : `Fora do período de controle de cheias (outubro a junho, ${RES_614}, art. 1º)`}. Em amarelo: armazenamento atual acima da meta (volume de espera). Vazão descarregada, armazenamento e cota atual: Sistema Produtor/Sabesp${dataArmazenamento ? ` (dado de ${diaBr(dataArmazenamento)})` : ''}; meta de armazenamento máximo e cota de cheia: ${pae?.periodo ? `referências para ${ROTULO_PERIODO_CHEIA[pae.periodo]}` : 'referências configuradas no sumário'}.${jaguariSemEspera ? ` ${jaguariSemEspera.nome}: cota de cheia igual ao nível máximo normal (${fmt(jaguariSemEspera.cotaAlvo)} m, Anexo 1, item 2), pois a ${RES_614} não fixa cota máxima operacional para ele (art. 1º, § 3º, e Anexo 1, item 3, que tratam só de Cachoeira, Atibainha e Paiva Castro).` : ''}`}
           />
           {/* <Aviso k="pae.aviso" mensagem={pae?.mensagem} coletada={!!pae} />
           <Ed
@@ -334,9 +348,9 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           {editavel && config && (
             <details className="sc-config sem-imprimir">
               <summary>
-                <i className="bi bi-sliders" /> Configurar as referências do PAE (meta de armazenamento e cota-alvo)
+                <i className="bi bi-sliders" /> Configurar as referências de cheia (meta de armazenamento máximo e cota de cheia)
               </summary>
-              <ConfigurarPae id={config.id} atuais={config.paeAtual} />
+              <ConfigurarPae id={config.id} atuais={config.paeAtual} periodo={periodoCheiaEm(referenciaMs)} />
             </details>
           )}
         </section>

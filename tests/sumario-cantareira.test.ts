@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emControleDeCheias, estadoDoSistema, gradePrevisao, linhasPae, PAE_PADRAO, POSTOS_JUSANTE_PADRAO, situacaoOperacao } from '../src/conteudo/sumario-cantareira';
+import {
+  emControleDeCheias,
+  estadoDoSistema,
+  gradePrevisao,
+  linhasPae,
+  NIVEL_MAXIMO_NORMAL,
+  PAE_PADRAO,
+  periodoCheiaDoMes,
+  periodoCheiaEm,
+  POSTOS_JUSANTE_PADRAO,
+  REFERENCIAS_CHEIA,
+  situacaoOperacao,
+} from '../src/conteudo/sumario-cantareira';
 import {
   cotaReferencia,
   dataHoraBr,
@@ -155,19 +167,52 @@ test('status da descarga: só o que o SSD mostra', () => {
   assert.equal(statusDescarga({ atual: dia(1), variacao: dia(-2) }), 'Reduzida');
 });
 
-test('situação de operação (Res. 614/2010): normal até a cota-alvo, atenção até o máximo normal, emergência acima dele', () => {
+test('situação de operação (Res. 614/2010): normal até a cota de cheia, atenção até o máximo normal, emergência acima dele', () => {
   assert.equal(situacaoOperacao(819.0, 819.23, 821.88), 'normal');
-  assert.equal(situacaoOperacao(819.23, 819.23, 821.88), 'normal', 'igual à cota-alvo (nível máximo operacional): normal');
+  assert.equal(situacaoOperacao(819.23, 819.23, 821.88), 'normal', 'igual à cota de cheia (nível máximo operacional): normal');
   assert.equal(situacaoOperacao(820.51, 819.23, 821.88), 'atencao');
   assert.equal(situacaoOperacao(821.88, 819.23, 821.88), 'atencao', 'igual ao nível máximo normal: ainda atenção');
   assert.equal(situacaoOperacao(822.0, 819.23, 821.88), 'emergencia');
-  assert.equal(situacaoOperacao(822.0, null, 821.88), 'emergencia', 'acima do máximo normal não depende da cota-alvo');
-  assert.equal(situacaoOperacao(820.0, null, 821.88), null, 'sem cota-alvo não decide entre normal e atenção');
+  assert.equal(situacaoOperacao(822.0, null, 821.88), 'emergencia', 'acima do máximo normal não depende da cota de cheia');
+  assert.equal(situacaoOperacao(820.0, null, 821.88), null, 'sem cota de cheia não decide entre normal e atenção');
   assert.equal(situacaoOperacao(null, 819.23, 821.88), null);
   assert.equal(estadoDoSistema(['normal', 'atencao', null]), 'atencao', 'o Sistema fica na situação do reservatório mais grave');
   assert.equal(estadoDoSistema(['normal', 'emergencia', 'atencao']), 'emergencia');
   assert.equal(estadoDoSistema([null, null]), null);
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(emControleDeCheias), [1, 2, 3, 4, 5, 6, 10, 11, 12], 'controle de cheias de outubro a junho (art. 1º)');
+});
+
+test('referências de cheia da Sala (22/12/2026): metas e cotas de cheia por período; situação pela regra da Sala', () => {
+  const tabela = (p: 'dez-mai' | 'jun-nov') => REFERENCIAS_CHEIA[p].map((r) => [r.nome, r.meta, r.cotaAlvo, NIVEL_MAXIMO_NORMAL[r.space]]);
+  assert.deepEqual(tabela('dez-mai'), [
+    ['Jaguari/Jacareí', 95.7, 843.3, 844.0],
+    ['Cachoeira', 69.7, 819.33, 821.88],
+    ['Atibainha', 81.7, 785.9, 786.72],
+    ['Paiva Castro', 87.5, 745.4, 745.61],
+  ]);
+  assert.deepEqual(tabela('jun-nov'), [
+    ['Jaguari/Jacareí', 95.7, 843.3, 844.0],
+    ['Cachoeira', 83.6, 820.253, 821.88],
+    ['Atibainha', 87.0, 786.14, 786.72],
+    ['Paiva Castro', 87.5, 745.4, 745.61],
+  ]);
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(periodoCheiaDoMes),
+    ['dez-mai', 'dez-mai', 'dez-mai', 'dez-mai', 'dez-mai', 'jun-nov', 'jun-nov', 'jun-nov', 'jun-nov', 'jun-nov', 'jun-nov', 'dez-mai'],
+  );
+  assert.equal(periodoCheiaEm(Date.parse('2026-12-01T00:30:00-03:00')), 'dez-mai', 'mês em Brasília (em UTC já seria dezembro também)');
+  assert.equal(periodoCheiaEm(Date.parse('2026-11-30T23:30:00-03:00')), 'jun-nov', 'em UTC já é dezembro; em Brasília ainda é novembro');
+  assert.equal(periodoCheiaEm(Date.parse('2027-06-01T07:00:00-03:00')), 'jun-nov');
+  // regra da Sala: normal abaixo da cota de cheia; atenção acima dela e abaixo do NMN; emergência acima do NMN
+  const [jaguari, cachoeira, atibainha, paiva] = REFERENCIAS_CHEIA['dez-mai'];
+  const sit = (r: typeof jaguari, cota: number) => situacaoOperacao(cota, r!.cotaAlvo, NIVEL_MAXIMO_NORMAL[r!.space] ?? null);
+  assert.equal(sit(jaguari, 843.0), 'normal');
+  assert.equal(sit(jaguari, 843.5), 'atencao', 'Jaguari/Jacareí agora tem faixa de atenção (843,30 a 844,00 m)');
+  assert.equal(sit(jaguari, 844.1), 'emergencia');
+  assert.equal(sit(cachoeira, 820.51), 'atencao');
+  assert.equal(sit(atibainha, 784.66), 'normal');
+  assert.equal(sit(paiva, 744.63), 'normal', 'com 745,40 m de cota de cheia, 744,63 m é normal (com a cota-alvo antiga, 744,38 m, era atenção)');
+  assert.equal(sit(paiva, 745.7), 'emergencia');
 });
 
 test('posto a jusante: variação e tendência de 72 h (leitura mais próxima de 72 h antes, ± 30 min)', () => {
@@ -210,7 +255,7 @@ test('diagnóstico: situação atual no modelo da Sala (operação, descargas, u
     Date.parse('2026-12-15T07:00:00-03:00'),
   );
   assert.deepEqual(t.situacao.split('\n'), [
-    'Às 07h do dia 15/12/2026, o Sistema Cantareira encontra-se em Operação em Atenção, com Cachoeira e Paiva Castro acima das respectivas cotas-alvo, enquanto Jaguari/Jacareí e Atibainha permanecem em Operação Normal. As vazões descarregadas permanecem em 0,25 m³/s em Jaguari/Jacareí, 0,13 m³/s em Cachoeira, 0,12 m³/s em Atibainha e 0,10 m³/s em Paiva Castro, sem alteração em relação ao dia anterior.',
+    'Às 07h do dia 15/12/2026, o Sistema Cantareira encontra-se em Operação em Atenção, com Cachoeira e Paiva Castro acima das respectivas cotas de cheia, enquanto Jaguari/Jacareí e Atibainha permanecem em Operação Normal. As vazões descarregadas permanecem em 0,25 m³/s em Jaguari/Jacareí, 0,13 m³/s em Cachoeira, 0,12 m³/s em Atibainha e 0,10 m³/s em Paiva Castro, sem alteração em relação ao dia anterior.',
     'Na bacia do Piracicaba, 2 postos encontram-se em situação de extravasamento: Atibaia – Centro, com tendência de queda, e Piracicaba – Parque da Rua do Porto, com tendência de subida. Além disso, 1 posto encontra-se em situação de emergência: Itatiba – Bairro da Ponte, com tendência de queda.',
     'Na bacia do Capivari, 1 posto encontra-se em situação de emergência: Rio Capivari Sabesp Monte Mor, com tendência de subida.',
     'Na bacia do Jundiaí, nenhum posto encontra-se em situação de extravasamento ou de emergência.',

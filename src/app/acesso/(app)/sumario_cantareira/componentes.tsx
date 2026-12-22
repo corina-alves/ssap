@@ -1,7 +1,7 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import type { PostoJusante, ReferenciaPae } from '@/conteudo/sumario-cantareira';
+import { ROTULO_PERIODO_CHEIA, type PeriodoCheia, type PostoJusante, type ReferenciaPae } from '@/conteudo/sumario-cantareira';
 import { ESTADO_INICIAL, type EstadoAdmin } from '@/lib/admin/estado';
 import { novoSumarioAcao, paeAcao, postosAcao } from './actions';
 
@@ -139,31 +139,36 @@ export function ConfigurarPostos({ id, atuais, disponiveis }: { id: number; atua
   );
 }
 
-const campoNumero = (n: number | null, casas: number) =>
+const campoNumero = (n: number | null, casas: number, casasMax = casas) =>
   n === null
     ? ''
     : n.toLocaleString('pt-BR', {
         minimumFractionDigits: casas,
-        maximumFractionDigits: casas,
+        maximumFractionDigits: casasMax,
         useGrouping: false,
       });
 
-/** Meta de armazenamento (volume de espera) e cota-alvo (nível de água máximo operacional do mês, definido pelo DAEE) de cada barragem. */
-export function ConfigurarPae({ id, atuais }: { id: number; atuais: ReferenciaPae[] }) {
+/**
+ * Meta de armazenamento máximo (volume de espera) e cota de cheia de cada barragem no período da referência do
+ * sumário (dez–mai ou jun–nov): os valores da Sala, que o operador pode mudar para os próximos sumários do período.
+ */
+export function ConfigurarPae({ id, atuais, periodo }: { id: number; atuais: ReferenciaPae[]; periodo: PeriodoCheia }) {
   const [estado, enviar, enviando] = useActionState(paeAcao, ESTADO_INICIAL);
   return (
     <form action={enviar}>
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="periodo" value={periodo} />
       <p className="small text-secondary mb-2">
-        Valem para os próximos sumários e para o botão Atualizar. Salvar já atualiza a tabela deste rascunho; cada sumário guarda os valores do momento. A cota-alvo é o nível de
-        água máximo operacional do mês (DAEE): a situação de operação (Res. ANA/DAEE 614/2010) compara a cota atual com ela e com o nível máximo normal.
+        Referências de <b>{ROTULO_PERIODO_CHEIA[periodo]}</b> (o período da referência deste sumário). Valem para os próximos sumários do período e para o botão Atualizar. Salvar
+        já atualiza a tabela deste rascunho; cada sumário guarda os valores do momento. Situação: Normal com a cota atual até a cota de cheia; Atenção acima dela e até o nível
+        máximo normal (NMN, 100%); Emergência acima do NMN.
       </p>
       <table className="table table-sm align-middle mb-2" style={{ maxWidth: 620 }}>
         <thead>
           <tr>
             <th>Barragem</th>
             <th>Meta de armazenamento máximo (%)</th>
-            <th>Cota-alvo – nível máximo operacional (m)</th>
+            <th>Cota de cheia (m)</th>
           </tr>
         </thead>
         <tbody>
@@ -174,7 +179,7 @@ export function ConfigurarPae({ id, atuais }: { id: number; atuais: ReferenciaPa
                 <input name={`meta_${p.space}`} defaultValue={campoNumero(p.meta, 1)} inputMode="decimal" className="form-control form-control-sm" style={{ maxWidth: 110 }} />
               </td>
               <td>
-                <input name={`alvo_${p.space}`} defaultValue={campoNumero(p.cotaAlvo, 2)} inputMode="decimal" className="form-control form-control-sm" style={{ maxWidth: 120 }} />
+                <input name={`alvo_${p.space}`} defaultValue={campoNumero(p.cotaAlvo, 2, 3)} inputMode="decimal" className="form-control form-control-sm" style={{ maxWidth: 120 }} />
               </td>
             </tr>
           ))}

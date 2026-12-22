@@ -2,13 +2,16 @@ import 'server-only';
 import { DIAGRAMA_PIRACICABA } from '@/conteudo/diagrama-piracicaba';
 import { ehPostoSibh } from '@/conteudo/diagramas-unifilares';
 import {
-  CHAVE_PAE,
+  CHAVE_PAE_CHEIA,
   CHAVE_POSTOS,
   MAX_POSTOS,
-  PAE_PADRAO,
+  periodoCheiaEm,
   POSTOS_JUSANTE_EXTRAS,
   POSTOS_JUSANTE_PADRAO,
+  REFERENCIAS_CHEIA,
+  ROTULO_PERIODO_CHEIA,
   SECOES,
+  type PeriodoCheia,
   type PostoJusante,
   type ReferenciaPae,
   type Secao,
@@ -145,27 +148,32 @@ export async function salvarPostos(a: Acl, salaId: number, linhas: { rio: string
 
 const numeroOuNulo = (x: unknown, min: number, max: number) => (typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max ? x : null);
 
-/** As referências configuradas (ou as do modelo), sempre as barragens de PAE_PADRAO, nessa ordem. */
-export async function referenciasPae(): Promise<ReferenciaPae[]> {
-  const r = await queryOne<{ valor: unknown }>('SELECT valor FROM configuracoes WHERE chave = $1', [CHAVE_PAE]).catch(() => null);
-  const gravadas = Array.isArray(r?.valor) ? (r.valor as Partial<ReferenciaPae>[]) : [];
-  if (!gravadas.length) return PAE_PADRAO;
-  return PAE_PADRAO.map((p) => {
+/** O que o operador gravou para cada período (CHAVE_PAE_CHEIA); sem nada, {}. */
+async function referenciasGravadas(): Promise<Partial<Record<PeriodoCheia, Partial<ReferenciaPae>[]>>> {
+  const r = await queryOne<{ valor: unknown }>('SELECT valor FROM configuracoes WHERE chave = $1', [CHAVE_PAE_CHEIA]).catch(() => null);
+  return r?.valor && typeof r.valor === 'object' && !Array.isArray(r.valor) ? (r.valor as Partial<Record<PeriodoCheia, Partial<ReferenciaPae>[]>>) : {};
+}
+
+/**
+ * As referências de cheia do período (dez–mai ou jun–nov): as da Sala (REFERENCIAS_CHEIA), com o que o operador
+ * mudou naquele período. Sempre as barragens de PAE_PADRAO, nessa ordem. A configuração antiga (sumario-cantareira.pae, de uma
+ * cota-alvo por barragem) não vale mais.
+ */
+export async function referenciasPae(periodo: PeriodoCheia): Promise<ReferenciaPae[]> {
+  const gravadas = (await referenciasGravadas())[periodo];
+  const base = REFERENCIAS_CHEIA[periodo];
+  if (!Array.isArray(gravadas) || !gravadas.length) return base;
+  return base.map((p) => {
     const g = gravadas.find((x) => x && x.space === p.space);
-    return g
-      ? {
-          ...p,
-          meta: numeroOuNulo(g.meta, 0, 100),
-          cotaAlvo: numeroOuNulo(g.cotaAlvo, 0, 2000),
-        }
-      : p;
+    return g ? { ...p, meta: numeroOuNulo(g.meta, 0, 100), cotaAlvo: numeroOuNulo(g.cotaAlvo, 0, 2000) } : p;
   });
 }
 
-/** Grava as referências do PAE (valem para os próximos sumários e para "Atualizar"). */
+/** Grava as referências de cheia de um período (valem para os próximos sumários do período e para "Atualizar"). */
 export async function salvarReferenciasPae(
   a: Acl,
   salaId: number,
+  periodo: PeriodoCheia,
   linhas: {
     space: number;
     meta: number | null;
@@ -175,11 +183,11 @@ export async function salvarReferenciasPae(
 ): Promise<string[]> {
   if (!a.pode(PERMISSAO_SUMARIO_CANTAREIRA, salaId)) return ['Sem permissão para alterar o sumário.'];
   const erros: string[] = [];
-  const lista: ReferenciaPae[] = PAE_PADRAO.map((p) => {
+  const lista: ReferenciaPae[] = REFERENCIAS_CHEIA[periodo].map((p) => {
     const l = linhas.find((x) => x.space === p.space);
     if (!l) return p;
     if (l.meta !== null && numeroOuNulo(l.meta, 0, 100) === null) erros.push(`${p.nome}: meta de armazenamento entre 0 e 100%.`);
-    if (l.cotaAlvo !== null && numeroOuNulo(l.cotaAlvo, 0, 2000) === null) erros.push(`${p.nome}: cota-alvo inválida.`);
+    if (l.cotaAlvo !== null && numeroOuNulo(l.cotaAlvo, 0, 2000) === null) erros.push(`${p.nome}: cota de cheia inválida.`);
     return {
       ...p,
       meta: numeroOuNulo(l.meta, 0, 100),
@@ -187,29 +195,32 @@ export async function salvarReferenciasPae(
     };
   });
   if (erros.length) return erros;
+  // o outro período fica como estava
+  const valor = { ...(await referenciasGravadas()), [periodo]: lista };
   await query(
     `INSERT INTO configuracoes (chave, valor, atualizado_por) VALUES ($1, $2::jsonb, $3)
      ON CONFLICT (chave) DO UPDATE SET valor_anterior = configuracoes.valor, valor = EXCLUDED.valor, atualizado_em = now(), atualizado_por = EXCLUDED.atualizado_por`,
-    [CHAVE_PAE, JSON.stringify(lista), a.usuario.id],
+    [CHAVE_PAE_CHEIA, JSON.stringify(valor), a.usuario.id],
   );
-  const resumo = lista.map((p) => `${p.nome}: meta ${p.meta ?? '—'}%, cota-alvo ${p.cotaAlvo ?? '—'} m`).join('; ');
+  const resumo = lista.map((p) => `${p.nome}: meta ${p.meta ?? '—'}%, cota de cheia ${p.cotaAlvo ?? '—'} m`).join('; ');
   await auditar({
     usuario: autorDe(a),
     salaId,
     modulo: 'boletins',
     acao: 'configurar',
     entidade: 'sumario_cantareira',
-    descricao: `Sumário Cantareira: referências do PAE (${resumo})`,
+    descricao: `Sumário Cantareira: referências de cheia de ${ROTULO_PERIODO_CHEIA[periodo]} (${resumo})`,
     ip: origem.ip,
     userAgent: origem.userAgent,
   });
   return [];
 }
 
-/** O que a coleta precisa da configuração. */
-const contextoColeta = async (): Promise<ContextoColeta> => {
-  const [postos, pae] = await Promise.all([postosConfigurados(), referenciasPae()]);
-  return { postos, pae };
+/** O que a coleta precisa da configuração: os postos e as referências de cheia do período da referência. */
+const contextoColeta = async (ref: number): Promise<ContextoColeta> => {
+  const periodo = periodoCheiaEm(ref);
+  const [postos, pae] = await Promise.all([postosConfigurados(), referenciasPae(periodo)]);
+  return { postos, pae, periodo };
 };
 
 // ---------------------------------------------------------------- sumário
@@ -220,7 +231,7 @@ const autorDe = (a: Acl): Autor => ({ id: a.usuario.id, nome: a.usuario.nome });
 export async function criarSumario(a: Acl, salaId: number, ref: number, origem: Origem): Promise<{ id?: number; erros: string[] }> {
   if (!a.pode(PERMISSAO_SUMARIO_CANTAREIRA, salaId)) return { erros: ['Sem permissão para elaborar o sumário.'] };
   if (ref > Date.now() + 5 * 60_000) return { erros: ['A referência não pode estar no futuro.'] };
-  const dados = await coletarTudo(ref, await contextoColeta());
+  const dados = await coletarTudo(ref, await contextoColeta(ref));
   const r = await queryOne<{ id: number }>(
     `INSERT INTO sumario_cantareira (sala_id, referencia, dados, criado_por, atualizado_por) VALUES ($1, to_timestamp($2 / 1000.0), $3::jsonb, $4, $4) RETURNING id::int AS id`,
     [salaId, ref, JSON.stringify(dados), a.usuario.id],
@@ -252,7 +263,7 @@ export async function atualizarSecoes(a: Acl, id: number, salaId: number, secao:
   const { s, erro } = await rascunho(a, id, salaId);
   if (!s) return [erro!];
   const ref = s.referencia.getTime();
-  const ctx = await contextoColeta();
+  const ctx = await contextoColeta(ref);
   const novos: DadosSumario = secao === 'todas' ? await coletarTudo(ref, ctx) : { [secao]: await coletarSecao(secao, ref, ctx) };
   await query(`UPDATE sumario_cantareira SET dados = dados || $2::jsonb, atualizado_por = $3, atualizado_em = now() WHERE id = $1`, [id, JSON.stringify(novos), a.usuario.id]);
   await auditar({
@@ -274,7 +285,7 @@ export async function alterarReferencia(a: Acl, id: number, salaId: number, ref:
   const { s, erro } = await rascunho(a, id, salaId);
   if (!s) return [erro!];
   if (ref > Date.now() + 5 * 60_000) return ['A referência não pode estar no futuro.'];
-  const dados = await coletarTudo(ref, await contextoColeta());
+  const dados = await coletarTudo(ref, await contextoColeta(ref));
   await query(`UPDATE sumario_cantareira SET referencia = to_timestamp($2 / 1000.0), dados = $3::jsonb, atualizado_por = $4, atualizado_em = now() WHERE id = $1`, [
     id,
     ref,

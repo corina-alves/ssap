@@ -1,4 +1,4 @@
-import type { PostoJusante, ReferenciaPae } from '@/conteudo/sumario-cantareira';
+import type { PeriodoCheia, PostoJusante, ReferenciaPae } from '@/conteudo/sumario-cantareira';
 import { arred } from '../integracoes/http';
 import { instante, type Cotas, type Medicao } from '../integracoes/sibh-medicoes';
 import { dif, maisProxima, serieDoPosto, temCotas, tendencia, ultima, type Tendencia } from './boletim-ribeira-regras';
@@ -110,7 +110,8 @@ export type ValoresDiagrama = Coleta & {
 };
 
 /** Referências do PAE (configuração do sumário) no momento da coleta. */
-export type ReferenciasPae = Coleta & { linhas: ReferenciaPae[] };
+/** periodo: das referências de cheia da Sala (sumários desde 22/12/2026); sem ele, as de antes (cota-alvo configurada). */
+export type ReferenciasPae = Coleta & { linhas: ReferenciaPae[]; periodo?: PeriodoCheia };
 
 /** O que foi coletado, por seção (cada uma atualizada à parte). */
 export type DadosSumario = {

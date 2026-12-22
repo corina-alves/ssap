@@ -1,7 +1,7 @@
 import { DIAGRAMA_ALTO_TIETE, ESTRUTURAS_EMAE, ehEstruturaEmae } from '@/conteudo/diagrama-alto-tiete';
 import { chaveComporta, ehPostoSibh, paresDoDiagrama, pluviometrosDe, SITUACOES_POSTO, VD } from '@/conteudo/diagramas-unifilares';
 import { MAPA_PLANILHA, volumeUtil } from '@/conteudo/sumario-automatico-tp';
-import { lembrar } from '../integracoes/cache';
+import { lembrar, type Lembrado } from '../integracoes/cache';
 import { hojeSp, somarDias } from '../integracoes/comum';
 import { emaeSaisp, instanteDaPosicao, numeroPlanilha, slotsHorarios } from '../integracoes/emae-saisp';
 import { cotasAlerta, eventosBarragens, ultimoEventoBarragens, type EventoBarragem } from '../integracoes/sibh-medicoes';
@@ -149,14 +149,21 @@ export async function valoresEmaeEm(t: number): Promise<Valores> {
  * do sumário (20/12/2026). Sem o histórico, volta ao último evento (vale se foi até `t`).
  */
 export async function valoresComportasEm(t: number): Promise<Valores> {
-  if (BARRAGENS.length) {
-    const l = await lembrar(SERVICO, 'comportas-historico', TTL_COMPORTAS_SEG, () => eventosBarragens(BARRAGENS), {
-      esperaMaxSeg: ESPERA_MAX_SEG,
-      validadeMaxSeg: 6 * 3600,
-    }).catch(() => null);
-    if (l?.valor?.length) return comportasNoInstante(l.valor, t);
-  }
+  const l = await historicoComportas(ESPERA_MAX_SEG);
+  if (l?.valor?.length) return comportasNoInstante(l.valor, t);
   return comportasValendoEm(await valoresComportasHoje(hojeSp()), t);
+}
+
+/**
+ * Histórico de manobras das barragens do diagrama (SIBH /events, uma consulta
+ * para todas), guardado 5 min: a mesma cópia serve o diagrama do sumário e as
+ * manobras do período no diagnóstico executivo. `esperaMaxSeg`: passado esse
+ * tempo, a cópia guardada (até 6 h) em vez de esperar o SIBH. Sem barragem ou
+ * sem nada (SIBH fora e nenhuma cópia): null.
+ */
+export async function historicoComportas(esperaMaxSeg?: number): Promise<Lembrado<EventoBarragem[]> | null> {
+  if (!BARRAGENS.length) return null;
+  return lembrar(SERVICO, 'comportas-historico', TTL_COMPORTAS_SEG, () => eventosBarragens(BARRAGENS), { esperaMaxSeg, validadeMaxSeg: 6 * 3600 }).catch(() => null);
 }
 
 /** Do histórico de manobras, a última de cada barragem até `t` → valores do diagrama. Barragem sem manobra até `t`: sem valor. */

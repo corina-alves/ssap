@@ -1,14 +1,16 @@
 import 'server-only';
 import { DIAGRAMA_ALTO_TIETE, ehEstruturaEmae } from '@/conteudo/diagrama-alto-tiete';
 import { paresDoDiagrama } from '@/conteudo/diagramas-unifilares';
-import { valoresComportasEm, valoresEmaeEm } from '../hidrologia/alto-tiete';
+import { historicoComportas, valoresComportasEm, valoresEmaeEm } from '../hidrologia/alto-tiete';
 import { ALTO_TIETE_SABESP, valoresDiagramaComSabesp } from '../hidrologia/represas-sabesp';
 import { leiturasCota, POSTO_PARAITINGA, POSTO_TAIACUPEBA, situacaoVertimento, VERTEDOR_PARAITINGA, type SituacaoVertimento } from '../hidrologia/vertimento-taiacupeba';
+import { emaeSaisp, type PlanilhaEmae } from '../integracoes/emae-saisp';
 import { medicoes } from '../integracoes/sibh-medicoes';
 import { erroSeguro, log } from '../log';
 import { descargas, FONTE_SIBH, FONTE_SSD, reservatorios, valoresDoDiagramaEm, type RepresaSsd } from './sumario-cantareira';
 import { diaSp, type Descargas, type LinhaDescarga, type Reservatorios, type ValoresDiagrama } from './sumario-cantareira-regras';
 import { statusDescarga } from './sumario-cantareira-textos';
+import { diasEmaeDoPeriodo, paragrafosBarragens, paragrafosUsinas, type ParagrafoOperacao } from './sumario-tiete-pinheiros-operacoes';
 import {
   operacionaisDe,
   textoOperacionais,
@@ -36,7 +38,10 @@ import {
  *     e os dados operacionais da Sabesp (afluência, ETA e transferência
  *     Jundiaí–Taiaçupeba);
  *   - valores do diagrama da Bacia do Alto Tietê (o do Painel de Segurança
- *     Hídrica) naquele instante.
+ *     Hídrica) naquele instante;
+ *   - no diagnóstico executivo, as manobras das comportas da Penha e da
+ *     Barragem Móvel e as mudanças do bombeamento das usinas de Pedreira e São
+ *     Paulo entre as Referências 1 e 2 (operacoesNoPeriodo).
  * Tudo pelos caches que já existem (Sabesp, SSD, SIBH, planilha da EMAE, comportas).
  */
 
@@ -234,5 +239,46 @@ export async function diagramaAltoTieteEm(instante: number): Promise<DiagramaAlt
     coletadoEm: new Date().toISOString(),
     valores: { ...base.valores, ...emae, ...comportas },
     ...(falhas.length ? { mensagem: `${falhas.join('; ')}.` } : {}),
+  };
+}
+
+/** Período mais longo para as manobras: a planilha da EMAE só vai até 31 dias atrás. */
+export const PERIODO_MAXIMO_OPERACOES_MS = 31 * 24 * HORA;
+
+export type OperacoesPeriodo = {
+  /** Período (ISO): depois de `de` e até `ate`. */
+  de: string;
+  ate: string;
+  /** Barragens com manobra no período. null: sem o histórico de manobras do SIBH (ou com a cópia de antes do fim do período). */
+  comportas: ParagrafoOperacao[] | null;
+  /** Usinas com mudança do bombeamento no período. null: sem a planilha da EMAE de algum dia do período. */
+  usinas: ParagrafoOperacao[] | null;
+};
+
+/**
+ * Manobras das comportas e mudanças do bombeamento das usinas entre as
+ * Referências 1 e 2, para o diagnóstico executivo (pedido da Sala em
+ * 22/12/2026). Nenhuma consulta nova: o histórico de manobras é a cópia do
+ * diagrama (5 min) e a planilha da EMAE, a dos mesmos dias que a página pede
+ * para a tabela das estruturas (a mesma chave de cache no SAISP).
+ */
+export async function operacoesNoPeriodo(de: number, ate: number): Promise<OperacoesPeriodo> {
+  const fim = Math.min(ate, Date.now());
+  const ini = Math.min(de, fim);
+  const diaOperacional = (t: number) => diaSp(t - 7 * HORA);
+  const [historico, planilhas] = await Promise.all([
+    historicoComportas(),
+    Promise.all(diasEmaeDoPeriodo(diaOperacional(ini), diaOperacional(fim)).map((d) => emaeSaisp(`${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`))).catch(() => null),
+  ]);
+  // cópia guardada de antes do fim do período (o SIBH não respondeu): as manobras depois dela seriam omitidas
+  const comportasOk = historico !== null && !(historico.desatualizado && historico.obtidoEm.getTime() < fim);
+  const emaeOk = planilhas !== null && planilhas.every((p) => p.ok);
+  if (!comportasOk) log.warn('sumario_tp_operacoes', { fonte: 'SIBH (manobras de comportas)', desatualizado: historico?.desatualizado ?? null });
+  if (!emaeOk) log.warn('sumario_tp_operacoes', { fonte: 'SAISP (planilha da EMAE)', erro: planilhas?.find((p) => !p.ok)?.erro ?? 'falha' });
+  return {
+    de: new Date(ini).toISOString(),
+    ate: new Date(fim).toISOString(),
+    comportas: comportasOk ? paragrafosBarragens(historico.valor, ini, fim) : null,
+    usinas: emaeOk ? paragrafosUsinas(planilhas.filter((p): p is PlanilhaEmae => p.ok), ini, fim) : null,
   };
 }

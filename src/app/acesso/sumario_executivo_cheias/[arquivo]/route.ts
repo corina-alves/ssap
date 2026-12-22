@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { podeSumario, proxySibh, SALAS_SUMARIOS, SUMARIOS, type ChaveSumario } from '@/lib/acesso/sumarios-cheias';
 import { auditar } from '@/lib/auditoria';
 import { leiturasCopelDesde } from '@/lib/boletins-sala/boletim-ribeira';
-import { diagramaAltoTieteEm, represasAltoTiete } from '@/lib/boletins-sala/sumario-tiete-pinheiros';
+import { diagramaAltoTieteEm, operacoesNoPeriodo, PERIODO_MAXIMO_OPERACOES_MS, represasAltoTiete } from '@/lib/boletins-sala/sumario-tiete-pinheiros';
 import { emaeSaisp } from '@/lib/integracoes/emae-saisp';
 import { acl } from '@/lib/auth/acl';
 import { usuarioAtual } from '@/lib/auth/sessao';
@@ -36,6 +36,7 @@ const json = (error: string, status: number) => Response.json({ error }, { statu
  *   api-emae                         dados da EMAE no SAISP, no layout da planilha (emae_saisp.php)
  *   api-represas?ref=                Tietê–Pinheiros: represas do Alto Tietê e descargas (Sistema Produtor/Sabesp)
  *   api-diagrama?ref=                Tietê–Pinheiros: valores do diagrama da Bacia do Alto Tietê no instante
+ *   api-operacoes?de=&ate=           Tietê–Pinheiros: manobras das comportas e bombeamento das usinas no período (diagnóstico)
  *   capturar-diagrama[-ribeira]      captura do diagrama: sempre recusa (imprime com o ao vivo)
  * O diagrama do Tietê–Pinheiros é a página diagrama-alto-tiete, nesta pasta.
  */
@@ -60,7 +61,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ arquivo:
   }
 
   if (CAPTURAS.includes(arquivo)) return Response.json({ success: false, error: 'captura do diagrama desativada neste servidor' });
-  if (!['api-sibh', 'api-copel', 'api-emae', 'api-represas', 'api-diagrama'].includes(arquivo)) notFound();
+  if (!['api-sibh', 'api-copel', 'api-emae', 'api-represas', 'api-diagrama', 'api-operacoes'].includes(arquivo)) notFound();
 
   // Proxy: recusa em JSON (o JavaScript do sumário mostra a mensagem).
   const u = await usuarioAtual();
@@ -84,6 +85,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ arquivo:
   }
   if (arquivo === 'api-diagrama') {
     return Response.json(await diagramaAltoTieteEm(referencia(url)), { headers: { 'Cache-Control': 'private, no-store' } });
+  }
+  if (arquivo === 'api-operacoes') {
+    // diagnóstico executivo: manobras das comportas e bombeamento das usinas entre as Referências 1 e 2 (ms)
+    const de = Number(url.searchParams.get('de'));
+    const ate = Number(url.searchParams.get('ate'));
+    if (!Number.isFinite(de) || !Number.isFinite(ate) || de <= 0 || ate < de) return json('Período inválido.', 400);
+    if (ate - de > PERIODO_MAXIMO_OPERACOES_MS) return json('Período maior que 31 dias: as manobras não são listadas.', 400);
+    return Response.json(await operacoesNoPeriodo(de, ate), { headers: { 'Cache-Control': 'private, no-store' } });
   }
   if (arquivo === 'api-emae') {
     // ?aba=dd/mm/aaaa: dia operacional (07h → 07h); sem ela, o atual. Mesmo JSON do emae_saisp.php.

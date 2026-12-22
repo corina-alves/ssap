@@ -35,15 +35,15 @@ type Operacao = { nome: string; sit: SituacaoOperacao | null; cota: number | nul
 
 /**
  * Situação de operação de cada barragem da tabela de referências e do Sistema
- * (o mais grave; barragem sem cota-alvo só pelo nível máximo normal), com a cota
- * atual do Sistema Produtor e a cota-alvo gravada no sumário. foraDoPeriodo:
+ * (o mais grave; barragem sem cota de cheia só pelo nível máximo normal), com a
+ * cota atual do Sistema Produtor e a cota de cheia gravada no sumário. foraDoPeriodo:
  * referência de julho a setembro (a resolução vale de outubro a junho).
  */
 function operacao(d: DadosSumario, referenciaMs?: number) {
   const mes = referenciaMs === undefined ? null : Number(new Date(referenciaMs - 3 * 3_600_000).toISOString().slice(5, 7));
   if (mes !== null && !emControleDeCheias(mes)) return { foraDoPeriodo: true, estado: null, linhas: [] as Operacao[] };
   const cotaDe = (space: number) => d.reservatorios?.linhas.find((r) => r.space === space)?.cota?.valor ?? null;
-  // as 4 barragens (Jaguari/Jacareí sem cota-alvo informada decide só pelo nível máximo normal)
+  // as 4 barragens (sem cota de cheia informada, decide só pelo nível máximo normal)
   const linhas: Operacao[] = linhasPae(d.pae?.linhas).map((p) => {
     const cota = cotaDe(p.space);
     const maxNormal = NIVEL_MAXIMO_NORMAL[p.space] ?? null;
@@ -96,14 +96,14 @@ function operacaoEDescargas(d: DadosSumario, referenciaMs?: number): string {
     const normais = nomes('normal');
     const acima = [
       em.length ? `${juntar(em)} acima ${em.length > 1 ? 'dos respectivos níveis máximos normais' : 'do nível máximo normal'}` : '',
-      at.length ? `${juntar(at)} acima ${at.length > 1 ? 'das respectivas cotas-alvo' : 'da cota-alvo'}` : '',
+      at.length ? `${juntar(at)} acima ${at.length > 1 ? 'das respectivas cotas de cheia' : 'da cota de cheia'}` : '',
     ].filter(Boolean);
     let f = `${abre} Sistema Cantareira encontra-se em ${ROTULO_OPERACAO[op.estado]}`;
     if (acima.length) f += `, com ${acima.join(' e ')}`;
     if (normais.length)
       f += acima.length
         ? `, enquanto ${juntar(normais)} ${normais.length > 1 ? 'permanecem' : 'permanece'} em Operação Normal`
-        : `, com ${juntar(normais)} em cotas iguais ou inferiores às cotas-alvo`;
+        : `, com ${juntar(normais)} em cotas iguais ou inferiores às cotas de cheia`;
     frases.push(`${f}.`);
   }
 
@@ -158,7 +158,7 @@ function situacaoAtual(d: DadosSumario, referenciaMs?: number): string[] {
     const daBacia = postos.filter((p) => BACIA_DO_RIO[p.rio] === bacia);
     if (daBacia.length) linhas.push(fraseBacia(bacia, daBacia));
   }
-  linhas.push('As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.');
+  linhas.push('As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani/SP-Águas.');
   return linhas;
 }
 

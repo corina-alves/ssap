@@ -70,6 +70,8 @@
 .sc-tabela td.sc-pae-faixa { background: #ebf1de; }
 .sc-tabela td.sc-pae-acima { background: #ffff00; font-weight: 700; }
 .sc-th-leve { font-weight: 400; }
+/* linha das unidades logo abaixo dos títulos */
+.sc-tabela thead tr.sc-unidades th { font-weight: 400; padding-top: 3px; padding-bottom: 3px; }
 /* situação de operação (Res. ANA/DAEE 614/2010): célula da tabela e estado do Sistema */
 .sc-tabela td.sc-op { font-weight: 700; }
 .sc-tabela td.sc-op.is-normal, .sc-area .sc-estado.is-normal { background: #4caf50; color: #fff; }
@@ -203,6 +205,7 @@ button.sc-sit-em-selo:hover { border-color: var(--sc-azul); }
   .sc-sec { font-size: 12px; padding: 3px 9px; }
   .sc-tabela th, .sc-tabela td { padding: 1.5px 5px; font-size: 10px; }
   .sc-tabela thead th { font-size: 9.5px; line-height: 1.15; }
+  .sc-tabela thead tr.sc-unidades th { padding-top: 0.5px; padding-bottom: 0.5px; }
   .sc-tabela td.sc-classe { font-size: 9.5px; }
   .sc-tabela--postos th, .sc-tabela--postos td { padding: 1px 4px; font-size: 8px; line-height: 1.15; }
   .sc-posto .sc-prefixo { line-height: 1.05; }
