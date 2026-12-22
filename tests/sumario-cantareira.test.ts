@@ -259,7 +259,7 @@ test('diagnóstico: situação atual no modelo da Sala (operação, descargas, u
     'Na bacia do Piracicaba, 2 postos encontram-se em situação de extravasamento: Atibaia – Centro, com tendência de queda, e Piracicaba – Parque da Rua do Porto, com tendência de subida. Além disso, 1 posto encontra-se em situação de emergência: Itatiba – Bairro da Ponte, com tendência de queda.',
     'Na bacia do Capivari, 1 posto encontra-se em situação de emergência: Rio Capivari Sabesp Monte Mor, com tendência de subida.',
     'Na bacia do Jundiaí, nenhum posto encontra-se em situação de extravasamento ou de emergência.',
-    'As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.',
+    'As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani/SP-Águas.',
   ]);
 });
 
@@ -267,11 +267,11 @@ test('diagnóstico: fora do período de controle de cheias e sem dados, sem text
   const julho = textosDiagnostico({}, Date.parse('2026-07-14T07:30:00-03:00'));
   assert.equal(
     julho.situacao,
-    'Às 07h30 do dia 14/07/2026, o Sistema Cantareira está fora do período de controle de cheias (outubro a junho, Res. Conjunta ANA/DAEE nº 614/2010).\nAs condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.',
+    'Às 07h30 do dia 14/07/2026, o Sistema Cantareira está fora do período de controle de cheias (outubro a junho, Res. Conjunta ANA/DAEE nº 614/2010).\nAs condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani/SP-Águas.',
   );
   assert.equal(
     textosDiagnostico({}).situacao,
-    'As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani.',
+    'As condições das represas, das descargas e dos cursos d’água nas bacias do PCJ seguem sendo monitoradas continuamente pela Sala de Situação Alfredo Pisani/SP-Águas.',
   );
 });
 

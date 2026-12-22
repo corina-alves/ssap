@@ -5,20 +5,13 @@
 .sc-tabela td.sp-tipo { background: var(--sc-azul-claro); font-weight: 700; color: var(--sc-titulo); }
 .sc-tabela tr.sp-grupo-inicio td { border-top: 2px solid var(--sc-azul); }
 
+/* estruturas: com os níveis do cadastro do ONS (22/12/2026) são 9 colunas; na tela, menos folga nas laterais para caber na folha */
+@media screen {
+  .sc-tabela--estruturas th, .sc-tabela--estruturas td { padding-left: 6px; padding-right: 6px; }
+}
+
 /* pontos: leitura mais de 1 h antes da referência */
 .sc-tabela td.sp-atrasado { color: #b45309; }
-
-/* referências operacionais (Resolução 1.382/2015): valor abaixo do mínimo em vermelho; o texto de Paraibuna logo abaixo,
-   numa caixa de destaque (pedido da Sala, 21/12/2026), uma frase por linha: laranja quando algo está abaixo da resolução
-   (as cores das notas dos sumários), azul quando não */
-.sc-tabela td.sp-abaixo { color: #c62828; font-weight: 700; }
-.sp-callout { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0 4px; padding: 6px 10px; border: 1px solid; border-left-width: 4px; border-radius: 4px; break-inside: avoid; }
-.sp-callout > .bi { flex: none; font-size: 15px; line-height: 1.35; }
-.sp-callout.is-atencao { background: #fdf1e2; border-color: #f3c58a; border-left-color: #ef8500; }
-.sp-callout.is-atencao > .bi { color: #c25e00; }
-.sp-callout.is-info { background: #f6fafc; border-color: #c9dbe6; border-left-color: var(--sc-azul); }
-.sp-callout.is-info > .bi { color: var(--sc-azul); }
-.sp-ref-texto { flex: 1; min-width: 0; margin: 0; font-size: 12.5px; line-height: 1.4; white-space: pre-line; }
 
 /* 3. pontos de monitoramento: cartões com a contagem por situação (como no Boletim do Vale do Paraíba), a cor da situação na borda de cima */
 .sp-cartoes { display: flex; gap: 8px; margin: 4px 0 10px; }
@@ -42,9 +35,6 @@
   .sp-cartao__num { font-size: 18px; }
   .sp-cartao__rotulo { margin-top: 1px; font-size: 8px; }
   .sp-subtitulo { margin: 4px 0 2px; font-size: 10px; break-after: avoid; }
-  .sp-callout { gap: 6px; margin: 4px 0 2px; padding: 3px 8px; border-left-width: 3px; }
-  .sp-callout > .bi { font-size: 11px; }
-  .sp-ref-texto { font-size: 9.5px; line-height: 1.35; }
   .sp-tabela-pontos th, .sp-tabela-pontos td { padding: 1.5px 5px; font-size: 9px; }
   .sp-tabela-pontos td.sc-classe { font-size: 8.5px; }
   .sc-tabela--estruturas td { white-space: nowrap; }

@@ -20,9 +20,20 @@ import {
   type Edicoes,
 } from '@/components/acesso/sumario-documento';
 import { DiagramaSumario } from '@/app/acesso/(app)/sumario_cantareira/diagrama';
-import { aplica, DIAS_VARIACAO, ESQUEMA_IMAGEM, ESTRUTURAS, localDoPosto, TIPOS_ESTRUTURA, type ColunaEstrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
+import {
+  aplica,
+  DIAS_VARIACAO,
+  ESQUEMA_IMAGEM,
+  ESTRUTURAS,
+  FONTE_NIVEIS_CADASTRO,
+  localDoPosto,
+  NIVEIS_CADASTRO,
+  TIPOS_ESTRUTURA,
+  type ColunaEstrutura,
+  type TipoEstrutura,
+} from '@/conteudo/sumario-paraiba';
 import type { ChuvaPeriodo, DadosSumario, LinhaEstrutura, LinhaPonto, PrevisaoPeriodo, Situacao } from '@/lib/boletins-sala/sumario-paraiba-regras';
-import { textoReferencias, textosDiagnostico } from '@/lib/boletins-sala/sumario-paraiba-textos';
+import { textosDiagnostico } from '@/lib/boletins-sala/sumario-paraiba-textos';
 
 /**
  * O documento do Sumário Executivo do Rio Paraíba do Sul, no visual dos
@@ -90,8 +101,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
   const c3 = chuva.find((c) => c.horas === 3);
   const c24 = chuva.find((c) => c.horas === 24);
   const p24 = previsao.find((p) => p.horas === 24);
-  /** Célula da chuva: "0,1 mm"; sem leitura válida ou previsão indisponível, "—" (nunca 0); seção ainda não buscada, vazia. */
-  const mmCelula = (media: number | null | undefined) => (!hidromet ? '' : media == null ? SEM : `${fmt(media, 1)} mm`);
+  /** Célula da chuva: "0,1" (o mm fica na linha das unidades); sem leitura válida ou previsão indisponível, "—" (nunca 0); seção ainda não buscada, vazia. */
+  const mmCelula = (media: number | null | undefined) => (!hidromet ? '' : media == null ? SEM : fmt(media, 1));
 
   // estruturas: as da coleta (ou as do modelo, ainda sem dado), agrupadas pelo tipo da tabela
   const linhas: LinhaEstrutura[] = estruturas?.linhas.length ? estruturas.linhas : ESTRUTURAS.map((e) => linhaVazia(e.tipo, e.nome, e.ons));
@@ -102,14 +113,6 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
     .sort()
     .at(-1);
   const santaCecilia = linhas.find((l) => l.ons === 'PBSTAC');
-  // referências operacionais (Resolução 1.382/2015): os mesmos valores do ONS da seção 2
-  const referencias = estruturas?.referencias;
-  const textoRef = textoReferencias(referencias, linhas.find((l) => l.ons === 'PBPARA')?.dia ?? null);
-  // a caixa do texto fica laranja quando algo está abaixo da resolução (as mesmas contas do vermelho da tabela), azul quando não; sem dado não pinta
-  const refAtencao =
-    !!referencias &&
-    ((referencias.paraibuna.folga !== null && referencias.paraibuna.folga < 0) ||
-      referencias.linhas.some((r) => (r.defluencia !== null && r.defluencia < r.minima) || (r.volume !== null && (r.faixa ?? 0) > 0)));
 
   /** Célula de valor: "—" quando a coluna não se aplica ao tipo e também quando se aplica e o ONS não informou; o dia entre parênteses quando é de antes do cabeçalho. */
   const valor = (l: LinhaEstrutura, coluna: ColunaEstrutura, casas: number) => {
@@ -141,7 +144,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
       ? [{ k: 'sem', rotulo: 'SEM LEITURA', n: String(pontos.semLeitura.length), titulo: `Sem leitura nas 12 h antes da referência: ${pontos.semLeitura.join(', ')}` }]
       : []),
   ];
-  const diag = textosDiagnostico(dados, referenciaMs);
+  const diag = textosDiagnostico(dados);
 
   // transposição Jaguari → Atibainha (chave 44:3): a Sabesp e, na falta dela, o SSD (coleta sem a fonte: de antes de 21/12/2026, só SSD).
   // Sem dado não é "parada" (o traço apagado do desenho só quer dizer que não há vazão informada).
@@ -192,6 +195,12 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                 <th>Últimas 24hrs</th>
                 <th>Previsão 24hrs</th>
               </tr>
+              {/* linha das unidades (pedido da Sala, 22/12/2026, como no Sumário Cantareira) */}
+              <tr className="sc-unidades">
+                <th>mm</th>
+                <th>mm</th>
+                <th>mm</th>
+              </tr>
             </thead>
             <tbody>
               <tr>
@@ -217,43 +226,36 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               {/* data do dado: o ONS só dá o dia (médias diárias, sem hora) */}
               {dataOns && (
                 <tr>
-                  <th rowSpan={2}>Tipo</th>
-                  <th rowSpan={2}>Estrutura</th>
+                  <th rowSpan={3}>Tipo</th>
+                  <th rowSpan={3}>Estrutura</th>
+                  {/* níveis do cadastro do ONS (fixos), antes da cota do dia (pedido da Sala, 22/12/2026) */}
+                  <th colSpan={2}>Níveis de referência (ONS)</th>
                   <th colSpan={5}>Dados de {diaBr(dataOns)} (médias diárias)</th>
                 </tr>
               )}
               <tr>
                 {!dataOns && (
                   <>
-                    <th>Tipo</th>
-                    <th>Estrutura</th>
+                    <th rowSpan={2}>Tipo</th>
+                    <th rowSpan={2}>Estrutura</th>
                   </>
                 )}
-                <th>
-                  Cota
-                  <br />
-                  <span className="sc-th-leve">(m)</span>
-                </th>
-                <th>
-                  Volume
-                  <br />
-                  <span className="sc-th-leve">(%)</span>
-                </th>
-                <th>
-                  Variação em {DIAS_VARIACAO} dias
-                  <br />
-                  <span className="sc-th-leve">(p.p.)</span>
-                </th>
-                <th>
-                  Afluência
-                  <br />
-                  <span className="sc-th-leve">(m³/s)</span>
-                </th>
-                <th>
-                  Defluência
-                  <br />
-                  <span className="sc-th-leve">(m³/s)</span>
-                </th>
+                <th>Máximo operativo</th>
+                <th>Máximo maximorum</th>
+                <th>Cota atual</th>
+                <th>Volume</th>
+                <th>Variação em {DIAS_VARIACAO} dias</th>
+                <th>Afluência</th>
+                <th>Defluência</th>
+              </tr>
+              <tr className="sc-unidades">
+                <th>m</th>
+                <th>m</th>
+                <th>m</th>
+                <th>%</th>
+                <th>p.p.</th>
+                <th>m³/s</th>
+                <th>m³/s</th>
               </tr>
             </thead>
             <tbody>
@@ -262,6 +264,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                   {g.linhas.map((l, i) => {
                     const k = `est:${l.ons.toLowerCase()}`;
                     const v = l.variacao7d;
+                    const nivel = NIVEIS_CADASTRO[l.ons];
                     return (
                       <tr key={l.ons} className={i === 0 ? 'sp-grupo-inicio' : undefined}>
                         {i === 0 && (
@@ -270,6 +273,8 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
                           </td>
                         )}
                         <Ed k={`${k}:nome`} tag="td" className="sc-esq" auto={l.nome} />
+                        <Ed k={`${k}:maxop`} tag="td" auto={nivel?.maxOperativo != null ? fmt(nivel.maxOperativo, 2) : SEM} />
+                        <Ed k={`${k}:maxmax`} tag="td" auto={nivel?.maxMaximorum != null ? fmt(nivel.maxMaximorum, 2) : SEM} />
                         <Ed k={`${k}:cota`} tag="td" auto={valor(l, 'cota', 2)} />
                         <Ed k={`${k}:volume`} tag="td" auto={valor(l, 'volume', 2)} />
                         <Ed
@@ -291,7 +296,7 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
             k="estruturas.fonte"
             tag="p"
             className="sc-nota"
-            auto={`Fonte: ONS — Dados abertos (dados hidrológicos dos reservatórios, médias diárias${dataOns ? `; dado de ${diaBr(dataOns)}` : ''}; o ONS publica até o dia anterior e ainda pode revisar os valores). Paraibuna/Paraitinga: um reservatório só no ONS, interligado por canal. Variação em ${DIAS_VARIACAO} dias: volume útil do dia menos o de ${DIAS_VARIACAO} dias antes, em pontos percentuais. "—": sem dado no ONS ou não se aplica (usina a fio d'água sem volume útil; usinas de bombeamento sem variação de volume).${santaCecilia?.transferida != null ? ` Vazão bombeada em Santa Cecília para o Guandu: ${fmt(santaCecilia.transferida, 1)} m³/s.` : ''}`}
+            auto={`Fonte: ONS — Dados abertos (dados hidrológicos dos reservatórios, médias diárias${dataOns ? `; dado de ${diaBr(dataOns)}` : ''}; o ONS publica até o dia anterior e ainda pode revisar os valores). Paraibuna/Paraitinga: um reservatório só no ONS, interligado por canal. Máximo operativo e máximo maximorum: ${FONTE_NIVEIS_CADASTRO} (valores fixos do cadastro). Variação em ${DIAS_VARIACAO} dias: volume útil do dia menos o de ${DIAS_VARIACAO} dias antes, em pontos percentuais. "—": sem dado no ONS ou não se aplica (usina a fio d'água sem volume útil; usinas de bombeamento sem variação de volume); nos níveis de referência, estrutura sem o valor no cadastro.${santaCecilia?.transferida != null ? ` Vazão bombeada em Santa Cecília para o Guandu: ${fmt(santaCecilia.transferida, 1)} m³/s.` : ''}`}
           />
           {!buscando('estruturas') && <Aviso k="estruturas.aviso" mensagem={estruturas?.mensagem} coletada={!!estruturas} />}
           <Observacao k="obs:estruturas" />
@@ -300,61 +305,6 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
         {/* ------------------------------------------------------------ página 2: os pontos de monitoramento */}
         <section className="sc-page">
           <Cabecalho referenciaMs={referenciaMs} subtitulo="RIO PARAÍBA DO SUL" copia />
-
-          {/* referências operacionais: logo depois da seção 2 (a folha 1 fica cheia com ela), no modelo da Sala */}
-          <TituloSecao k="titulo.referencias" texto="REFERÊNCIAS OPERACIONAIS - RESOLUÇÃO CONJUNTA Nº 1.382/2015" acoes={acoes} />
-          <Buscando ativo={buscando('estruturas')} />
-          <table className="sc-tabela sp-tabela-referencias">
-            <thead>
-              <tr>
-                <th>Estrutura</th>
-                <th>Vazão mínima (m³/s)</th>
-                <th>Defluência média (m³/s)</th>
-                <th>VU mín. 1º estágio (%)</th>
-                <th>VU atual (%)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(referencias?.linhas ?? []).map((r) => {
-                const k = `ref:${r.nome}`;
-                const vazaoAbaixo = r.defluencia !== null && r.defluencia < r.minima;
-                const volumeAbaixo = r.volume !== null && (r.faixa ?? 0) > 0;
-                return (
-                  <tr key={k}>
-                    <Ed k={`${k}:nome`} tag="td" className="sc-esq" auto={r.nome} />
-                    <Ed k={`${k}:minima`} tag="td" auto={String(r.minima)} titulo={`Vazão mínima ${r.tipoMinima}`} />
-                    <Ed
-                      k={`${k}:defluencia`}
-                      tag="td"
-                      className={vazaoAbaixo ? 'sp-abaixo' : undefined}
-                      auto={r.defluencia === null ? SEM : fmt(r.defluencia, 1)}
-                      titulo={r.nome === 'Bombeamento Guandu' ? 'Vazão bombeada em Santa Cecília para o Guandu (média do dia no ONS)' : vazaoAbaixo ? 'Média do dia abaixo da vazão mínima' : undefined}
-                    />
-                    <Ed k={`${k}:vumin`} tag="td" auto={r.vuMinimo1 === null ? '—' : String(r.vuMinimo1)} />
-                    <Ed
-                      k={`${k}:vu`}
-                      tag="td"
-                      className={volumeAbaixo ? 'sp-abaixo' : undefined}
-                      auto={!r.temVolume ? '—' : r.volume === null ? SEM : fmt(r.volume, 2)}
-                      titulo={volumeAbaixo ? 'Abaixo do mínimo do 1º estágio' : undefined}
-                    />
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {textoRef && (
-            <div className={`sp-callout ${refAtencao ? 'is-atencao' : 'is-info'}`} role="note">
-              <i className={`bi ${refAtencao ? 'bi-exclamation-triangle-fill' : 'bi-info-circle-fill'}`} aria-hidden="true" />
-              <Ed k="ref.texto" tag="p" className="sp-ref-texto" auto={textoRef} />
-            </div>
-          )}
-          <Ed
-            k="ref.fonte"
-            tag="p"
-            className="sc-nota"
-            auto={`As vazões mínimas da resolução são instantâneas, exceto o bombeamento para o Guandu (média diária); as defluências do ONS são médias diárias${dataOns ? ` (dado de ${diaBr(dataOns)})` : ''} e não comprovam atendimento instantâneo. Valores do ONS, os mesmos da seção 2; VU: volume útil; "—": sem dado ou não se aplica. Fonte: Resolução Conjunta ANA/DAEE/IGAM/INEA nº 1.382/2015 (Art. 1º, I e V, e Art. 2º).`}
-          />
 
           <TituloSecao k="titulo.pontos" texto="3. SITUAÇÃO DOS PONTOS DE MONITORAMENTO" secao="pontos" acoes={acoes} />
           <Buscando ativo={buscando('pontos')} />
@@ -371,12 +321,17 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <table className="sc-tabela sp-tabela-pontos">
             <thead>
               <tr>
-                <th>Posto / município</th>
-                <th>Nível (m)</th>
-                <th>Cota (m)</th>
-                <th>Situação</th>
-                <th>Acima (m)</th>
-                <th>Tendência 1 h</th>
+                <th rowSpan={2}>Posto / município</th>
+                <th>Nível</th>
+                <th>Cota</th>
+                <th rowSpan={2}>Situação</th>
+                <th>Acima</th>
+                <th rowSpan={2}>Tendência 1 h</th>
+              </tr>
+              <tr className="sc-unidades">
+                <th>m</th>
+                <th>m</th>
+                <th>m</th>
               </tr>
             </thead>
             <tbody>

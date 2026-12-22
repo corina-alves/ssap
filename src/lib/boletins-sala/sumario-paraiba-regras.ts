@@ -1,11 +1,10 @@
-import { aplica, DIAS_VARIACAO, ESTRUTURAS, TRANSPOSICAO_MINIMA, type Estrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
+import { aplica, DIAS_VARIACAO, type Estrutura, type TipoEstrutura } from '@/conteudo/sumario-paraiba';
 import { somarDias } from '../integracoes/comum';
 import { arred } from '../integracoes/http';
 import { ultimoDia, type DiaOns } from '../integracoes/ons';
 import type { Cotas, Medicao } from '../integracoes/sibh-medicoes';
 import { dif, maisProxima, serieDoPosto, temCotas, tendencia, ultima, type Tendencia } from './boletim-ribeira-regras';
 import { cotaReferencia, type Coleta } from './sumario-cantareira-regras';
-import { situacaoResolucao } from './paraiba';
 import { classificar, type Situacao } from './sumario-automatico-tp';
 
 /**
@@ -89,8 +88,6 @@ export type LinhaEstrutura = Estrutura & {
 export type Estruturas = Coleta & {
   data: string;
   linhas: LinhaEstrutura[];
-  /** referências operacionais da Resolução Conjunta nº 1.382/2015 com os mesmos valores do ONS da tabela */
-  referencias: Referencias;
 };
 
 /** Linha de uma estrutura com os dias do ONS dela; só preenche as colunas que se aplicam ao tipo. */
@@ -109,80 +106,6 @@ export function linhaEstrutura(e: Estrutura, dias: Record<string, DiaOns> | unde
     defluencia: se(e.tipo, 'defluencia', v?.defluente),
     transferida: v?.transferida ?? null,
   };
-}
-
-// ---------------------------------------------------------------- referências operacionais (Resolução Conjunta nº 1.382/2015)
-
-/** Estruturas da resolução pelo código do ONS (as chaves de RESOLUCAO_1382, do Boletim Diário Vale do Paraíba, são as do SAR). */
-const ONS_DA_RESOLUCAO: Record<string, string> = {
-  PBPARA: 'PARAIBUNA',
-  PBSTAB: 'SANTA BRANCA',
-  PBJAGU: 'JAGUARI',
-  PBFUNI: 'FUNIL',
-  PBSTAC: 'SANTA CECILIA',
-  RLPPAS: 'PEREIRA PASSOS',
-};
-
-export type LinhaReferencia = {
-  nome: string;
-  /** vazão mínima da resolução (m³/s), instantânea ou média diária (o bombeamento para o Guandu) */
-  minima: number;
-  tipoMinima: string;
-  /** defluência média do dia no ONS; no Guandu, a vazão bombeada em Santa Cecília; null: sem dado */
-  defluencia: number | null;
-  /** mínimo de volume útil do 1º estágio (%); null: a resolução não fixa para a estrutura */
-  vuMinimo1: number | null;
-  /** volume útil do dia (%); null com temVolume: sem dado; sem temVolume: não se aplica */
-  volume: number | null;
-  temVolume: boolean;
-  /** quantos mínimos de estágio o volume já rompeu (0 = no mínimo do 1º ou acima); null: sem volume ou sem estágios */
-  faixa: number | null;
-};
-
-export type Referencias = {
-  linhas: LinhaReferencia[];
-  /** Art. 2º: cota de Paraibuna (média do dia no ONS), o nível mínimo operacional normal e a folga (cota − mínimo) */
-  paraibuna: { cota: number | null; minimo: number; folga: number | null };
-};
-
-/**
- * A tabela de referências operacionais: vazões mínimas (Art. 1º, I), mínimo de
- * volume útil do 1º estágio (Art. 1º, V) e o nível mínimo de Paraibuna (Art. 2º)
- * ao lado dos valores do ONS da tabela de estruturas (situacaoResolucao, a mesma
- * do Boletim Diário). Na ordem do modelo da Sala: o bombeamento para o Guandu por último.
- */
-export function referenciasOperacionais(linhas: LinhaEstrutura[]): Referencias {
-  const pela = new Map<string, LinhaEstrutura>();
-  for (const l of linhas) {
-    const chave = ONS_DA_RESOLUCAO[l.ons];
-    if (chave) pela.set(chave, l);
-  }
-  const r = situacaoResolucao(Object.fromEntries([...pela].map(([k, l]) => [k, { defluencia: l.defluencia, cota: l.cota, volume: l.volume }])));
-  const estagio = new Map<string, (typeof r.estagios)[number]>(r.estagios.map((e) => [e.chave, e]));
-  const saida: LinhaReferencia[] = [];
-  let guandu: LinhaReferencia | null = null;
-  for (const v of r.vazoes) {
-    if (!v.chave) {
-      guandu = { nome: 'Bombeamento Guandu', minima: v.minima, tipoMinima: v.tipo, defluencia: pela.get('SANTA CECILIA')?.transferida ?? null, vuMinimo1: null, volume: null, temVolume: false, faixa: null };
-      continue;
-    }
-    const l = pela.get(v.chave);
-    const e = estagio.get(v.chave);
-    // pelo cadastro (e não pelo dado): sem dado do ONS, o volume sai como sem dado, e não como "não se aplica"
-    const tipo = ESTRUTURAS.find((x) => ONS_DA_RESOLUCAO[x.ons] === v.chave)?.tipo;
-    const temVolume = !!tipo && aplica(tipo, 'volume');
-    saida.push({
-      nome: v.nome,
-      minima: v.minima,
-      tipoMinima: v.tipo,
-      defluencia: v.defluencia,
-      vuMinimo1: e ? e.limites[0] : null,
-      volume: temVolume ? (l?.volume ?? null) : null,
-      temVolume,
-      faixa: e ? e.faixa : null,
-    });
-  }
-  return { linhas: guandu ? [...saida, guandu] : saida, paraibuna: { ...r.paraibuna } };
 }
 
 // ---------------------------------------------------------------- pontos acima das cotas de referência
@@ -311,32 +234,7 @@ export type DiagramaParaiba = Coleta & {
   valores: Record<string, { valor: number; data: string; hora?: string } | null>;
   /** de onde veio a transposição (44:3); ausente nas coletas de antes de 21/12/2026, que eram só do SSD */
   fonteTransposicao?: FonteTransposicao;
-  /** só com a transposição sem operação: a última operação (ver UltimaTransposicao); null: procurada, sem resposta das fontes; ausente: não procurada */
-  ultimaTransposicao?: UltimaTransposicao | null;
 };
-
-/**
- * A última operação da transposição, com ela sem operação (abaixo de
- * TRANSPOSICAO_MINIMA) na data: na série diária da mesma fonte (Sabesp; na
- * falta, SSD), o último dia com operação (`ultima`) e o primeiro sem operação
- * depois dele (`desde`). Sem `ultima`: nenhum dia com operação na série, que
- * começa em `desde` (pedido da Sala, 21/12/2026).
- */
-export type UltimaTransposicao = { fonte: 'Sabesp' | 'SSD'; desde: string; ultima: { data: string; valor: number } | null };
-
-/**
- * UltimaTransposicao na série diária até `data` (o dia do valor atual, sem
- * operação). Sem consulta: serve para testes. null: série vazia.
- */
-export function ultimaOperacao(pontos: { data: string; valor: number }[], data: string, fonte: 'Sabesp' | 'SSD'): UltimaTransposicao | null {
-  const ps = pontos.filter((p) => p.data <= data).sort((a, b) => a.data.localeCompare(b.data));
-  if (!ps.length) return null;
-  let i = ps.length - 1;
-  while (i >= 0 && ps[i]!.valor < TRANSPOSICAO_MINIMA) i--;
-  if (i < 0) return { fonte, desde: ps[0]!.data, ultima: null };
-  // o primeiro dia sem operação depois dela; se a série acaba operando (publicada antes do valor atual), o dia do valor atual
-  return { fonte, desde: ps[i + 1]?.data ?? data, ultima: { data: ps[i]!.data, valor: ps[i]!.valor } };
-}
 
 /**
  * Fonte da transposição Jaguari → Atibainha: a API da Sabesp (EEAB Jaguari; o

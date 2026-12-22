@@ -65,22 +65,49 @@ export const ESTRUTURAS: Estrutura[] = [
   { ons: 'PBVIG', nome: nomeOns('PBVIG'), tipo: 'bombeamento' },
 ];
 
+/** Níveis máximos (m) de uma estrutura no cadastro do ONS; null: o cadastro não traz. */
+export type NiveisCadastro = { maxOperativo: number | null; maxMaximorum: number | null };
+
+/** Fonte dos níveis máximos da tabela de estruturas. */
+export const FONTE_NIVEIS_CADASTRO = 'ONS — Cadastro de Informações Operacionais Hidráulicas da Bacia do rio Paraíba do Sul (CD-OR.AE.PBS, item 2.3, 31/10/2026), dados atemporais dos reservatórios';
+
+/**
+ * Nível máximo operativo e nível máximo maximorum (m) de cada estrutura, do
+ * cadastro do ONS (FONTE_NIVEIS_CADASTRO; tabelas mandadas pela Sala em
+ * 22/12/2026). Valores fixos do cadastro, não do dado do dia. Anta, Picada,
+ * Barra do Braúna e Fontes: valores passados pela Sala no mesmo dia (não
+ * estavam nas tabelas); de Barra do Braúna veio um valor só (152,00), posto
+ * como máximo operativo, e o maximorum fica sem valor até a Sala informar.
+ * Simplício: o cadastro traz máximo maximorum de 524 m, com máximo operativo
+ * de 251,5 m (erro de digitação no documento, ao que parece): fica sem valor
+ * até a Sala confirmar, para não pôr um número presumido. Sem valor: "—".
+ */
+export const NIVEIS_CADASTRO: Record<string, NiveisCadastro> = {
+  PBPARA: { maxOperativo: 714.0, maxMaximorum: 716.5 },
+  PBSTAB: { maxOperativo: 622.0, maxMaximorum: 623.4 },
+  PBJAGU: { maxOperativo: 623.0, maxMaximorum: 625.8 },
+  PBFUNI: { maxOperativo: 466.5, maxMaximorum: 466.5 },
+  RPTOCO: { maxOperativo: 448.0, maxMaximorum: 452.0 },
+  RLLAJE: { maxOperativo: 415.0, maxMaximorum: 416.54 },
+  PBANTA: { maxOperativo: 251.5, maxMaximorum: 253.7 },
+  PBUSSI: { maxOperativo: 251.5, maxMaximorum: null },
+  PBILHP: { maxOperativo: 140.0, maxMaximorum: 140.0 },
+  PBPCDA: { maxOperativo: 659.2, maxMaximorum: 660.3 },
+  PUSOBR: { maxOperativo: 437.3, maxMaximorum: 439.78 },
+  PBBBRA: { maxOperativo: 152.0, maxMaximorum: null },
+  RLFONT: { maxOperativo: 415.0, maxMaximorum: 416.54 },
+  RLNPEC: { maxOperativo: 399.0, maxMaximorum: 399.2 },
+  RLPPAS: { maxOperativo: 86.5, maxMaximorum: 86.5 },
+  PBSTAC: { maxOperativo: 353.0, maxMaximorum: 353.0 },
+  RPSANT: { maxOperativo: 363.6, maxMaximorum: 363.6 },
+  PBVIG: { maxOperativo: 399.0, maxMaximorum: 399.2 },
+};
+
 /** Local do posto como no SIBH, sem o município na frente ("São Luiz do Paraitinga (Rio Paraitinga - Passarela)" → "Rio Paraitinga - Passarela"). (na tela e no diagnóstico; aqui, e não nas regras, que levam o acesso ao banco) */
 export const localDoPosto = (nome: string) => nome.match(/\(([^()]*)\)\s*$/)?.[1]?.trim() || nome;
 
 /** Dias da variação de volume da tabela (o volume do dia menos o de 7 dias antes). */
 export const DIAS_VARIACAO = 7;
-
-/**
- * Vazão da transposição Jaguari–Atibainha (m³/s, média do dia) abaixo da qual
- * ela conta como sem operação no diagnóstico: leitura residual, como os 0,01 de
- * 09 e 10/12/2026, depois de parada desde 16/11 (a Sala, 21/12/2026: "sem
- * operação desde 16/11/2026"). Na operação, de 4 a 8 m³/s.
- */
-export const TRANSPOSICAO_MINIMA = 0.1;
-
-/** Até quanto antes da data procurar a última operação da transposição (12 meses, como no Sumário Executivo — Situação Hídrica). */
-export const DIAS_ULTIMA_TRANSPOSICAO = 365;
 
 /**
  * Imagem do esquema hidráulico do sistema (folha 1), em public/: a que a Sala

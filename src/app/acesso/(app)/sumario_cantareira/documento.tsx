@@ -177,10 +177,15 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <table className="sc-tabela sc-tabela--hidromet">
             <thead>
               <tr>
-                <th>Área</th>
-                <th>Chuva acumulada 24h (mm)</th>
-                <th>Previsão 24h (mm)</th>
-                <th>Previsão 72h (mm)</th>
+                <th rowSpan={2}>Área</th>
+                <th>Chuva acumulada 24h</th>
+                <th>Previsão 24h</th>
+                <th>Previsão 72h</th>
+              </tr>
+              <tr className="sc-unidades">
+                <th>mm</th>
+                <th>mm</th>
+                <th>mm</th>
               </tr>
             </thead>
             <tbody>
@@ -223,17 +228,24 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               {/* data do dado: o Sistema Produtor só dá o dia (médias diárias, sem hora) */}
               {dataSsd && (
                 <tr>
-                  <th rowSpan={2}>Represa</th>
+                  <th rowSpan={3}>Represa</th>
                   <th colSpan={5}>Dados de {diaBr(dataSsd)} (médias diárias)</th>
                 </tr>
               )}
               <tr>
-                {!dataSsd && <th>Represa</th>}
-                <th>Cota atual (m)</th>
-                <th>Volume (%)</th>
-                <th>Afluência (m³/s)</th>
-                <th>Defluência (m³/s)</th>
-                <th>Variação de volume (24h, p.p.)</th>
+                {!dataSsd && <th rowSpan={2}>Represa</th>}
+                <th>Cota atual</th>
+                <th>Volume</th>
+                <th>Afluência</th>
+                <th>Defluência</th>
+                <th>Variação de volume (24h)</th>
+              </tr>
+              <tr className="sc-unidades">
+                <th>m</th>
+                <th>%</th>
+                <th>m³/s</th>
+                <th>m³/s</th>
+                <th>p.p.</th>
               </tr>
             </thead>
             <tbody>
@@ -362,12 +374,17 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <table className="sc-tabela sc-tabela--op">
             <thead>
               <tr>
-                <th>Represas</th>
-                <th>Vazão atual{dataDescarga ? ` – ${diaBr(dataDescarga)}` : ''} (m³/s)</th>
-                <th className="sc-prog">Vazão programada (m³/s)</th>
+                <th rowSpan={2}>Represas</th>
+                <th>Vazão atual{dataDescarga ? ` – ${diaBr(dataDescarga)}` : ''}</th>
+                <th className="sc-prog">Vazão programada</th>
                 {/* <th className="sc-prog">Duração estimada para a vazão programada (horas)</th> */}
-                <th>Variação 24h (m³/s)</th>
-                <th>Status</th>
+                <th>Variação 24h</th>
+                <th rowSpan={2}>Status</th>
+              </tr>
+              <tr className="sc-unidades">
+                <th>m³/s</th>
+                <th className="sc-prog">m³/s</th>
+                <th>m³/s</th>
               </tr>
             </thead>
             <tbody>
@@ -410,24 +427,31 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
           <table className="sc-tabela sc-tabela--postos">
             <thead>
               <tr>
-                <th>Posto / Município (prefixo)</th>
+                <th rowSpan={2}>Posto / Município (prefixo)</th>
                 {/* data e hora do boletim (a referência): a leitura de outro horário leva a hora na célula */}
                 <th>
-                  Nível atual (m)
+                  Nível atual
                   <br />
                   <span className="sc-th-leve">{dataHoraBr(referenciaMs)}</span>
                 </th>
                 <th>
-                  Vazão atual (m³/s)
+                  Vazão atual
                   <br />
                   <span className="sc-th-leve">{dataHoraBr(referenciaMs)}</span>
                 </th>
-                <th>Cota de referência / alerta (m)</th>
-                <th>Classificação</th>
-                <th>Variação 24h (m)</th>
-                <th>Tendência 24h</th>
-                <th>Variação 72h (m)</th>
-                <th>Tendência 72h</th>
+                <th>Cota de referência / alerta</th>
+                <th rowSpan={2}>Classificação</th>
+                <th>Variação 24h</th>
+                <th rowSpan={2}>Tendência 24h</th>
+                <th>Variação 72h</th>
+                <th rowSpan={2}>Tendência 72h</th>
+              </tr>
+              <tr className="sc-unidades">
+                <th>m</th>
+                <th>m³/s</th>
+                <th>m</th>
+                <th>m</th>
+                <th>m</th>
               </tr>
             </thead>
             <tbody>
@@ -533,12 +557,12 @@ export function DocumentoSumario({ referenciaMs, dados, edicoes, editavel, acoes
               <Ed
                 k="fontes:1"
                 tag="li"
-                auto={`Represas e operação: Sistema Produtor/Sabesp (médias diárias)${dataSsd ? `, dado de ${diaBr(dataSsd)}` : ''} - consultado em ${quando(reservatorios?.coletadoEm)}.`}
+                auto={`Represas e operação: Sistema Produtor/Sabesp (médias diárias)${dataSsd ? `, dado de ${diaBr(dataSsd)}` : ''}.`}
               />
               <Ed
                 k="fontes:2"
                 tag="li"
-                auto={`Monitoramento hidrológico: SP Águas / SIBH - postos fluviométricos, pluviômetros e radar por bacia, API pública - consultado em ${quando(postos?.coletadoEm)}.`}
+                auto="Monitoramento hidrológico: SP Águas / SIBH - postos fluviométricos, pluviômetros e radar por bacia, API pública."
               />
               <Ed k="fontes:3" tag="li" auto="Previsão meteorológica: Open-Meteo (modelo de melhor ajuste para a região), horizonte de 24 h e 72 h a partir da referência." />
               <Ed k="fontes:4" tag="li" auto="Referência operacional: Plano de operação dos reservatórios durante o período de cheias (SABESP)" />
