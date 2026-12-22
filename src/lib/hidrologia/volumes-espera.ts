@@ -1,6 +1,7 @@
 import 'server-only';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { referenciasPae } from '../acesso/sumario-cantareira';
 import { lerXlsx, type Aba } from '../planilha-xlsx';
 import { pontosDiarios, VAR } from './painel-interativo';
 import type { Ponto } from '../integracoes/ssd';
@@ -12,8 +13,9 @@ import type { Ponto } from '../integracoes/ssd';
  * planilha public/acesso/plan/dados_operacional_mensal_reservatorios.xlsx
  * (uma aba por sistema); o de espera é o restante (100 − operacional). O
  * período de espera vai de dezembro a maio e o operacional de junho a
- * novembro. Do SSD vêm a capacidade de volume útil (hm³ ÷ %) e o volume útil
- * diário de cada reservatório.
+ * novembro. No Cantareira, o operacional de dezembro a maio é o do Sumário
+ * Executivo do Cantareira (chuvosoDoSumario). Do SSD vêm a capacidade de
+ * volume útil (hm³ ÷ %) e o volume útil diário de cada reservatório.
  */
 
 const PLANILHA = path.join(process.cwd(), 'public', 'acesso', 'plan', 'dados_operacional_mensal_reservatorios.xlsx');
@@ -29,12 +31,15 @@ export const periodoDoMes = (mes: number): Periodo => (MESES_PERIODO.seco.includ
  * Sistemas com aba na planilha; `aba` casa com o nome da aba, sem acentos.
  * `periodos`: o operacional muda entre o período chuvoso (dez–mai) e o seco
  * (jun–nov) — só no Cantareira; nos outros, a tela mostra o mês atual.
+ * `chuvosoDoSumario`: o operacional de dez–mai vem do Sumário Executivo do
+ * Cantareira, não da planilha (ver chuvosoDoSumario).
  */
-export const SISTEMAS: Record<string, { nome: string; aba: RegExp; periodos: boolean; reservatorios: { nome: string; space: number }[] }> = {
+export const SISTEMAS: Record<string, { nome: string; aba: RegExp; periodos: boolean; chuvosoDoSumario?: boolean; reservatorios: { nome: string; space: number }[] }> = {
   cantareira: {
     nome: 'Cantareira',
     aba: /cantareira/,
     periodos: true,
+    chuvosoDoSumario: true,
     reservatorios: [
       { nome: 'Jaguari–Jacareí', space: 20 },
       { nome: 'Cachoeira', space: 15 },
@@ -114,6 +119,19 @@ async function lerPlanilha(sistema: string): Promise<Operacional> {
   return aba ? operacionalDaAba(aba, def.nome) : new Map();
 }
 
+/**
+ * Operacional (%) de dez–mai do Cantareira por reservatório (local do SSD): a
+ * meta de armazenamento máximo das referências operacionais do Sumário
+ * Executivo do Cantareira (as configuradas ou as do modelo da Sala: Jaguari/
+ * Jacareí 95,1, Cachoeira 68,6, Atibainha 81,7 e Paiva Castro 72,9), os mesmos
+ * valores do sumário (pedido da Sala, 22/12/2026). Reservatório sem meta
+ * configurada fica com o da planilha.
+ */
+async function chuvosoDoSumario(): Promise<Map<number, number>> {
+  const refs = await referenciasPae().catch(() => []);
+  return new Map(refs.flatMap((r): [number, number][] => (r.meta === null ? [] : [[r.space, r.meta]])));
+}
+
 const arred = (v: number, casas = 1) => Math.round(v * 10 ** casas) / 10 ** casas;
 /** Menor e maior valor; iguais quando o valor não muda no período. */
 export type Faixa = { min: number; max: number } | null;
@@ -172,14 +190,17 @@ const fimDosMeses = (ps: Ponto[], meses: MesAno[]) => {
 
 export async function volumesEspera(sistema: string, hoje: string) {
   const def = SISTEMAS[sistema]!;
-  const planilha = await lerPlanilha(sistema);
+  const [planilha, metas] = await Promise.all([lerPlanilha(sistema), def.chuvosoDoSumario ? chuvosoDoSumario() : new Map<number, number>()]);
   const meses = janela(hoje);
   const umAnoAntes = meses.map((m) => ({ ano: m.ano - 1, mes: m.mes }));
   const de = `${aaaamm(umAnoAntes[0]!)}-01`;
 
   const dados = await Promise.all(
     def.reservatorios.map(async (r) => {
-      const operacional = planilha.get(chave(r.nome)) ?? Array<number | null>(12).fill(null);
+      const daPlanilha = planilha.get(chave(r.nome)) ?? Array<number | null>(12).fill(null);
+      // Cantareira: dez–mai pelo sumário (a mesma meta em todos os meses do período); jun–nov, a planilha
+      const meta = metas.get(r.space);
+      const operacional = meta === undefined ? daPlanilha : daPlanilha.map((v, i) => (MESES_PERIODO.chuvoso.includes(i + 1) ? meta : v));
       const periodo = {
         chuvoso: faixa(MESES_PERIODO.chuvoso.map((m) => operacional[m - 1] ?? null)),
         seco: faixa(MESES_PERIODO.seco.map((m) => operacional[m - 1] ?? null)),

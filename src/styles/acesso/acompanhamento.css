@@ -42,7 +42,6 @@
 .acp-situacao--acima { color: #b45309; }
 
 .acp-grafico-cabeca { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.acp-grafico-cartao h2 { margin: 0; color: var(--marca-profundo); font-size: 1.05rem; font-weight: 800; }
 
 /* Linha da tabela que abre o gráfico do reservatório. */
 .acp-linha-clicavel { cursor: pointer; }

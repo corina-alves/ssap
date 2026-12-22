@@ -41,8 +41,8 @@ function Situacao({ atual, limite }: { atual: number | null; limite: number | nu
  * Acompanhamento — volumes de espera e operacional dos sistemas produtores.
  * Só o Cantareira tem os períodos chuvoso (dez–mai) e seco (jun–nov); nos
  * outros, cartões e tabela mostram o mês atual. Clicar num reservatório da
- * tabela abre o gráfico dele logo abaixo da linha (?reservatorio=); o do
- * sistema fica sempre abaixo da tabela. Mesmo acesso do Painel
+ * tabela abre o gráfico dele logo abaixo da linha (?reservatorio=); sem o
+ * gráfico do sistema desde 22/12/2026 (pedido da Sala). Mesmo acesso do Painel
  * interativo: visualizar_dashboard na Sala Alfredo Pisani.
  */
 export default async function VolumesEspera({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -53,7 +53,7 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
   const hoje = hojeSp();
   const mesAtual = Number(hoje.slice(5, 7));
   const atual = periodoDoMes(mesAtual);
-  const { linhas, meses, totais, totaisMes, mensal, capacidadeHm3 } = await volumesEspera(sistema, hoje);
+  const { linhas, meses, totais, totaisMes, capacidadeHm3 } = await volumesEspera(sistema, hoje);
   const leitura = linhas.map((l) => l.dataAtual).filter(Boolean).sort().at(-1);
   const falhas = linhas.filter((l) => l.erro);
   const varia = linhas.some((l) => l.periodo.chuvoso?.min !== l.periodo.chuvoso?.max || l.periodo.seco?.min !== l.periodo.seco?.max);
@@ -89,7 +89,7 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
 
   /** colunas da tabela: reservatório, volume total, espera e operacional de cada período (% e hm³), volume atual (% e hm³), situação e a seta */
   const colunas = 1 + 1 + (def.periodos ? 8 : 4) + 2 + 1 + 1;
-  // gráficos: o do reservatório clicado abre na tabela, logo abaixo da linha dele; o do sistema fica sempre abaixo da tabela
+  // gráfico do reservatório clicado: abre na tabela, logo abaixo da linha dele
   const grafico = (g: { titulo: string; volume: (number | null)[]; anterior: (number | null)[]; operacional: (number | null)[]; fechar?: boolean }) => (
     <>
       <div className="acp-grafico-cabeca">
@@ -154,7 +154,7 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
 
       <div className="acesso-card acp-tabela mb-3">
         <p className="acp-nota mt-0 mb-2">
-          <i className="bi bi-hand-index" /> Clique num reservatório para ver o gráfico dele, logo abaixo da linha. O gráfico do sistema fica abaixo da tabela.
+          <i className="bi bi-hand-index" /> Clique num reservatório para ver o gráfico dele, logo abaixo da linha.
         </p>
         <div className="table-responsive">
           <table className="table align-middle mb-0">
@@ -267,7 +267,10 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
           </table>
         </div>
         <p className="acp-nota">
-          Operacional (%): tabela de volumes operacionais mensais. Espera (%) = 100 − operacional. Em hm³, espera e operacional são a parte do volume total.
+          {def.chuvosoDoSumario
+            ? 'Operacional dez–mai (%): meta de armazenamento máximo das referências operacionais do Sumário Executivo do Cantareira (os mesmos valores do sumário); jun–nov: tabela de volumes operacionais mensais.'
+            : 'Operacional (%): tabela de volumes operacionais mensais.'}{' '}
+          Espera (%) = 100 − operacional. Em hm³, espera e operacional são a parte do volume total.
           {def.periodos && varia && ' Faixas (mín.–máx.) quando o operacional muda de mês a mês no período.'} Volume total e volume atual (última
           leitura, usada na situação do mês): SSD SP Águas.
         </p>
@@ -281,11 +284,7 @@ export default async function VolumesEspera({ searchParams }: { searchParams: Pr
         </dl>
       </div>
 
-      {mensal && (
-        <div className="acesso-card acp-grafico-cartao mb-3" id="grafico-sistema">
-          {grafico({ titulo: `Sistema ${def.nome}`, volume: mensal.volume, anterior: mensal.volumeAnterior, operacional: mensal.operacional })}
-        </div>
-      )}
+      {/* sem o gráfico do sistema abaixo da tabela (pedido da Sala, 22/12/2026): só os dos reservatórios, na linha de cada um */}
     </>
   );
 }
