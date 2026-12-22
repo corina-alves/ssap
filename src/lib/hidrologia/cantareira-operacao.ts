@@ -19,7 +19,8 @@ import { INTERVALO_VARIACAO_SEG, tendenciaDe, type Tendencia } from './situacao-
  * O SIBH fica lento com muitos postos ou períodos longos: cada posto
  * fluviométrico é lido sozinho, os dias fechados ficam guardados por 2 h e o dia
  * de hoje por 5 min; o radar de todas as bacias do Cantareira vem em uma
- * consulta só (a mesma do diagrama, para o dia de hoje).
+ * consulta só (a mesma do diagrama, para o dia de hoje). As leituras
+ * instantâneas dos postos de controle vêm dia a dia, os três postos juntos.
  */
 
 const HORA = 3_600_000;
@@ -224,6 +225,25 @@ async function horasDoDia(id: number, data: string): Promise<Medicao[] | null> {
   const recente = Date.now() < ini + DIA + 2 * HORA;
   const chave = `horas-dia:${id}:${data}`;
   const r = await medicoes(SERVICO, { [chave]: { ids: [id], ini, fim, grupo: 'hour', ttlSeg: recente ? 300 : 30 * 86_400, timeoutMs: 60_000 } });
+  return r[chave] ?? null;
+}
+
+const IDS_CONTROLE = POSTOS_CONTROLE.map((p) => p.id).sort((a, b) => a - b);
+
+/**
+ * Leituras instantâneas (de 10 em 10 min) dos três postos de controle no dia
+ * `data`, numa consulta só (o SIBH aceita até 10 postos; um dia volta em menos
+ * de 1 s). Cada dia tem a sua chave: a cada dia novo, só ele é buscado. O dia
+ * aberto (hoje e até 2 h depois de acabar, quando ainda chegam leituras
+ * atrasadas) fica guardado 5 min numa chave à parte, para a cópia incompleta
+ * nunca valer como dia fechado; o dia fechado, 30 dias.
+ */
+async function instantaneasDoDia(data: string): Promise<Medicao[] | null> {
+  const ini = inicioDiaSp(data);
+  const agora = Date.now();
+  const aberto = agora < ini + DIA + 2 * HORA;
+  const chave = `instantaneas:${IDS_CONTROLE.join(',')}:${data}${aberto ? ':aberto' : ''}`;
+  const r = await medicoes(SERVICO, { [chave]: { ids: IDS_CONTROLE, ini, fim: Math.min(ini + DIA, agora), grupo: 'minute', ttlSeg: aberto ? 300 : 30 * 86_400, timeoutMs: 60_000 } });
   return r[chave] ?? null;
 }
 
@@ -480,17 +500,20 @@ export function janelasChuva(fechados: Medicao[] | null, doDia: Medicao[] | null
 /**
  * Postos de controle (Valinhos, Atibaia, Buenópolis): leitura mais recente,
  * média do dia anterior, média móvel de 15 dias até o dia anterior, as médias
- * diárias dos últimos 15 dias com a média móvel de cada um, as leituras hora a
- * hora dos últimos 7 dias e a chuva por radar da bacia em 1, 24, 48 e 72 h.
+ * diárias dos últimos 15 dias com a média móvel de cada um (das leituras hora a
+ * hora), as leituras instantâneas (10 min) dos últimos 7 dias e a chuva por
+ * radar da bacia em 1, 24, 48 e 72 h.
  */
 export async function postosControle(data: string) {
   const ehHoje = data === hojeSp();
   const fimJanela = ehHoje ? Date.now() : inicioDiaSp(data) + DIA;
-  const [faixa, agora, radarFechado, radarHoje, ...series] = await Promise.all([
+  const dias7 = Array.from({ length: 7 }, (_, k) => somarDias(data, k - 6)); // de 6 dias antes até `data`
+  const [faixa, agora, radarFechado, radarHoje, instantaneas, ...series] = await Promise.all([
     faixaNaData(data).catch(() => null),
     ehHoje ? leiturasPostos(POSTOS_CANTAREIRA, data).catch(() => ({}) as Record<string, ValorPosto | null>) : Promise.resolve({} as Record<string, ValorPosto | null>),
     radarDiasFechados(data),
     radarDoDia(data),
+    Promise.all(dias7.map((d) => instantaneasDoDia(d))),
     ...POSTOS_CONTROLE.map(async (p) => {
       const [fechadas, hoje] = await Promise.all([horasFechadas(p.id, data), horasDoDia(p.id, data)]);
       return { fechadas, hoje };
@@ -523,7 +546,11 @@ export async function postosControle(data: string) {
         meta15d: faixa?.metas15d?.[p.chave] ?? null,
         chuva: janelasChuva(radarFechado, radarHoje, p.radar, data, fimJanela),
         dias: d15.map((d) => ({ data: d, vazao: dias.find((x) => x.data === d)?.vazao ?? null, mm15: mediaMovel(dias, d)?.valor ?? null })),
-        horas: [...fechadas.filter((l) => l.t >= inicioDiaSp(data) - 6 * DIA), ...doDia].map((l) => ({ t: l.t, nivel: l.nivel, vazao: l.vazao })),
+        // o SIBH devolve também a leitura das 00h do dia seguinte: cada dia fica só com as suas
+        instantaneas: dias7.flatMap((d, k) => {
+          const ini = inicioDiaSp(d);
+          return leiturasDe(instantaneas[k] ?? null, p.id).filter((l) => l.t >= ini && l.t < ini + DIA);
+        }),
       };
     }),
   };

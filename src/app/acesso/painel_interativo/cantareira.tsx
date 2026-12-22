@@ -273,7 +273,7 @@ function PostoControle({ p, ctrl }: { p: PostosControle['postos'][number]; ctrl:
     () => opcaoControle15(p.dias, { faixas12: ctrl.metas15d.faixas12[p.chave] ?? 0, faixas34: ctrl.metas15d.faixas34[p.chave] ?? 0 }, p.minimoDiario),
     [p, ctrl.metas15d],
   );
-  const op7 = useMemo(() => opcaoControle7(p.horas, p.minimoDiario), [p]);
+  const op7 = useMemo(() => opcaoControle7(p.instantaneas, p.minimoDiario), [p]);
   const umido = ctrl.periodo.nome === 'úmido';
   const atual = p.atual;
   return (
@@ -328,8 +328,12 @@ function PostoControle({ p, ctrl }: { p: PostosControle['postos'][number]; ctrl:
         <EChart opcao={op15} altura={250} rotulo={`Vazão média de cada dia e média móvel de 15 dias em ${p.nome}`} />
       </div>
       <div className="pc-posto-grafico">
-        <h5>Vazão e nível — 7 dias, hora a hora</h5>
-        <EChart opcao={op7} altura={250} rotulo={`Vazão e nível hora a hora nos últimos 7 dias em ${p.nome}`} />
+        <h5>Vazão e nível — 7 dias, leituras instantâneas</h5>
+        {p.instantaneas.length ? (
+          <EChart opcao={op7} altura={250} rotulo={`Vazão e nível instantâneos (leituras de 10 em 10 minutos) nos últimos 7 dias em ${p.nome}`} />
+        ) : (
+          <p className="pi-nota">Sem leituras instantâneas do SIBH nos últimos 7 dias.</p>
+        )}
       </div>
     </div>
   );
@@ -402,8 +406,9 @@ export function PainelCantareira({ data, tick, op }: { data: string; tick: numbe
         )}
       </Estado>
       <p className="pi-nota">
-        SIBH: leitura mais recente (hoje) ou média do dia; média do dia anterior e média móvel de 15 dias (até ontem) calculadas das leituras de hora em hora. Linhas tracejadas: metas de média
-        móvel das Faixas 1–2 e 3–4 (período úmido, § 2º); vermelha: mínima média diária (§ 3º). Chuva: radar da bacia do posto.
+        SIBH: leitura mais recente (hoje) ou média do dia; média do dia anterior e média móvel de 15 dias (até ontem) calculadas das leituras de hora em hora; gráfico de 7 dias com as
+        leituras instantâneas (de 10 em 10 minutos). Linhas tracejadas: metas de média móvel das Faixas 1–2 e 3–4 (período úmido, § 2º); vermelha: mínima média diária (§ 3º). Chuva:
+        radar da bacia do posto.
       </p>
     </section>
   );

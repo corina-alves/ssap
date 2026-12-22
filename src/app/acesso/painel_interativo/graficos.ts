@@ -338,10 +338,11 @@ export function opcaoControle15(dias: { data: string; vazao: number | null; mm15
 const horaBr = (t: number) => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 /**
- * Posto de controle, 7 dias hora a hora: vazão em cima (com a mínima média
- * diária) e nível embaixo, cada um no seu gráfico, com o mesmo eixo do tempo.
+ * Posto de controle, 7 dias de leituras instantâneas (10 min): vazão em cima
+ * (com a mínima média diária) e nível embaixo, cada um no seu gráfico, com o
+ * mesmo eixo do tempo.
  */
-export function opcaoControle7(horas: { t: number; nivel: number | null; vazao: number | null }[], minimoDiario: number | null): EChartsOption {
+export function opcaoControle7(leituras: { t: number; nivel: number | null; vazao: number | null }[], minimoDiario: number | null): EChartsOption {
   const eixoHora = (grade: number, rotulos: boolean) => ({
     type: 'time' as const,
     gridIndex: grade,
@@ -383,10 +384,10 @@ export function opcaoControle7(horas: { t: number; nivel: number | null; vazao: 
         showSymbol: false,
         lineStyle: { width: 2, color: COR_RESERVATORIO.jaguari },
         itemStyle: { color: COR_RESERVATORIO.jaguari },
-        data: horas.map((h) => [h.t, h.vazao]),
+        data: leituras.map((h) => [h.t, h.vazao]),
         markLine: minimoDiario === null ? undefined : { silent: true, symbol: 'none', data: [referencia(minimoDiario, `mínima diária: ${fmt(minimoDiario, 1, ' m³/s')}`, COR_MINIMO)] },
       },
-      { name: 'Nível', type: 'line', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 2, color: COR_RESERVATORIO.cachoeira }, itemStyle: { color: COR_RESERVATORIO.cachoeira }, data: horas.map((h) => [h.t, h.nivel]) },
+      { name: 'Nível', type: 'line', xAxisIndex: 1, yAxisIndex: 1, showSymbol: false, lineStyle: { width: 2, color: COR_RESERVATORIO.cachoeira }, itemStyle: { color: COR_RESERVATORIO.cachoeira }, data: leituras.map((h) => [h.t, h.nivel]) },
     ],
   };
 }
