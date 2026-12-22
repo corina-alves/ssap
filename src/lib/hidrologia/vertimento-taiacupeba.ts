@@ -79,16 +79,17 @@ export type OpcoesVertimento = {
 
 /**
  * Medições do SIBH do posto → leituras de cota em ordem de tempo. O nível vem em cm com uma casa
- * (76887,9); a cota fica em m com 2 casas, cortada, não arredondada (76887,9 cm → 768,87 m), como a
- * Sala a lança na planilha (pedido da Sala em 20/12/2026: 768,87 → 1,53 m³/s em Paraitinga).
+ * (76887,9); a cota fica em m com 2 casas, ARREDONDADA na segunda casa (76887,9 cm → 768,88 m;
+ * 76887,4 cm → 768,87 m; meio centímetro sobe). Pedido da Sala em 22/12/2026, no lugar do corte de
+ * 20/12: vale para a coluna "Cota atual" e para o vertimento (a vazão é calculada na cota arredondada).
  */
 export function leiturasCota(med: Medicao[] | null, id = POSTO_TAIACUPEBA): LeituraCota[] {
   const porInstante = new Map<number, number>();
   for (const [posto, d, v] of med ?? []) {
     if (posto !== String(id) || v === null) continue;
     const t = instante(d);
-    // + 1e-6: o SIBH manda 76887.59999999999 para 76887,6
-    if (Number.isFinite(t)) porInstante.set(t, Math.floor(v + 1e-6) / 100);
+    // + 1e-6: o SIBH manda 76887.49999999999 para 76887,5 (meio centímetro, que sobe)
+    if (Number.isFinite(t)) porInstante.set(t, Math.round(v + 1e-6) / 100);
   }
   return [...porInstante].map(([t, cota]) => ({ t, cota })).sort((a, b) => a.t - b.t);
 }

@@ -254,7 +254,7 @@ test('diagnóstico (Sala, 22/12/2026): só os pontos acima das cotas, a atençã
       'Dos 29 postos fluviométricos monitorados na UGRHI 02, três apresentam níveis acima das respectivas cotas de referência:',
       '- Emergência: Rio X A1 (A1), em Cidade, com tendência de subida.',
       '- Alerta: Rio X B2 (B2), em Cidade, com tendência de subida; e Rio X C3 (C3), em Cidade, sem tendência (sem a leitura de 1 h antes) e última leitura às 09h de 21/12/2026.',
-      'Pedem atenção operacional: Rio X A1 (A1), em Cidade, em emergência, com tendência de subida; Rio X B2 (B2), em Cidade, em alerta, com tendência de subida; e Jaguari, com 100,00% do volume útil.',
+      'Atenção Operacional: Rio X A1 (A1), em Cidade, em emergência, com tendência de subida; Rio X B2 (B2), em Cidade, em alerta, com tendência de subida; e Jaguari, com 100,00% do volume útil.',
       FECHO,
     ].join('\n'),
   );
@@ -285,7 +285,7 @@ test('diagnóstico: o exemplo da Sala (alerta e atenção sem subida, Jaguari ch
       'Dos 30 postos fluviométricos monitorados na UGRHI 02, três apresentam níveis acima das respectivas cotas de referência:',
       '- Alerta: UHE Jaguari Fazenda Santana (58120000), em São José dos Campos, com tendência de queda.',
       '- Atenção: Rio Paraitinga (58040000), em São Luís do Paraitinga, com tendência de queda; e UHE Jaguari Jusante (58128200), em São José dos Campos, com nível estável.',
-      'Pede atenção operacional: Jaguari, com 100,00% do volume útil. Não há posto em emergência ou extravasamento nem acima das cotas com tendência de subida.',
+      'Atenção Operacional: Jaguari, com 100,00% do volume útil. Não há posto em emergência ou extravasamento nem acima das cotas com tendência de subida.',
       FECHO,
     ].join('\n'),
   );
@@ -301,7 +301,7 @@ test('diagnóstico: seções não consultadas ou fora saem como sem dado (nunca 
   d.pontos = { ...ok, ok: false, linhas: [], tabela: [], comCota: 0, comLeitura: 0, normais: 0, semLeitura: [] };
   const t = textosDiagnostico(d).situacao;
   assert.match(t, /^Sem dados dos postos fluviométricos do SIBH na coleta: não é possível dizer/);
-  assert.match(t, /\nPede atenção operacional: Jaguari, com 100,00% do volume útil\. Sem dado para avaliar os postos fluviométricos\.\n/);
+  assert.match(t, /\nAtenção Operacional: Jaguari, com 100,00% do volume útil\. Sem dado para avaliar os postos fluviométricos\.\n/);
   assert.doesNotMatch(t, /Não há/);
 });
 

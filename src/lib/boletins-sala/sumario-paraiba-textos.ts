@@ -10,7 +10,7 @@ import type { DadosSumario, LinhaEstrutura, LinhaPonto, Situacao } from './sumar
  * Santa Cecília, a transposição e a Resolução Conjunta nº 1.382/2015:
  *   1. os pontos acima das cotas de referência (SIBH), por situação, com a
  *      tendência (posto sem leitura não entra no texto: pedido da Sala, 21/12);
- *   2. o que pede atenção operacional: posto em emergência ou extravasamento,
+ *   2. "Atenção Operacional:" posto em emergência ou extravasamento,
  *      posto acima das cotas com nível em subida e reservatório com 100% ou
  *      mais do volume útil;
  *   3. o fecho.
@@ -90,7 +90,8 @@ function atencao(d: DadosSumario): string {
     ...cheios.map((l) => `${l.nome}, com ${pct(l.volume!)} do volume útil`),
   ];
   const frases: string[] = [];
-  if (itens.length) frases.push(`${itens.length > 1 ? 'Pedem' : 'Pede'} atenção operacional: ${emLista(itens)}.`);
+  // rótulo da Sala (22/12/2026): "Atenção Operacional:", sem o "Pede(m)"
+  if (itens.length) frases.push(`Atenção Operacional: ${emLista(itens)}.`);
 
   // o que não aparece acima só é dito "não há" sobre o que foi consultado
   const nada: string[] = [];

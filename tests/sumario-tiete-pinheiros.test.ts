@@ -25,25 +25,31 @@ test('Qvert de Taiaçupeba: a fórmula da planilha (B11), zero na soleira e abai
   assert.equal(Math.round(vazaoVertidaTaiacupeba(747.42) * 100) / 100, 1.63);
 });
 
-test('leituras do posto 1000019: nível em cm → m cortado em 2 casas, só o posto pedido, sem nulos, em ordem', () => {
+test('leituras do posto 1000019: nível em cm → m arredondado na 2ª casa, só o posto pedido, sem nulos, em ordem', () => {
   const med: Medicao[] = [
     ['33211', '2026/12/18 10:00', 74742, null],
     ['33211', '2026/12/18 09:50', 74741.8, null],
-    ['33211', '2026/12/18 09:30', 74741.59999999999, null], // 74741,6 com o erro de ponto flutuante do SIBH
+    ['33211', '2026/12/18 09:30', 74741.4, null],
+    ['33211', '2026/12/18 09:20', 74741.49999999999, null], // 74741,5 com o erro de ponto flutuante do SIBH: sobe
     ['157', '2026/12/18 10:00', 74742, null], // o 1000934 (Sabesp): fora do cálculo
     ['33211', '2026/12/18 09:40', null, null],
   ];
   assert.deepEqual(leiturasCota(med), [
+    { t: brt('2026-12-18T06:20'), cota: 747.42 },
     { t: brt('2026-12-18T06:30'), cota: 747.41 },
-    { t: brt('2026-12-18T06:50'), cota: 747.41 },
+    { t: brt('2026-12-18T06:50'), cota: 747.42 },
     { t: brt('2026-12-18T07:00'), cota: 747.42 },
   ]);
 });
 
-test('Paraitinga: 76887,9 cm (12h50 de 20/12) entra como 768,87 m, cortada, e dá 1,53 m³/s, como a planilha', () => {
+test('Paraitinga: 76887,9 cm (12h50 de 20/12) entra como 768,88 m, arredondada (pedido de 22/12), e dá 1,70 m³/s', () => {
   const [l] = leiturasCota([['33190', '2026/12/20 15:50', 76887.90000000001, null]], 33190);
-  assert.equal(l!.cota, 768.87);
-  assert.equal(Math.round(vazaoVertida(l!.cota, VERTEDOR_PARAITINGA) * 100) / 100, 1.53);
+  assert.equal(l!.cota, 768.88);
+  assert.equal(Math.round(vazaoVertida(l!.cota, VERTEDOR_PARAITINGA) * 100) / 100, 1.7);
+  // abaixo do meio centímetro, desce: 76887,4 cm → 768,87 m → 1,53 m³/s (o valor da planilha)
+  const [b] = leiturasCota([['33190', '2026/12/20 15:50', 76887.4, null]], 33190);
+  assert.equal(b!.cota, 768.87);
+  assert.equal(Math.round(vazaoVertida(b!.cota, VERTEDOR_PARAITINGA) * 100) / 100, 1.53);
 });
 
 test('vertimento: início constatado (primeira leitura acima da soleira depois de uma na soleira ou abaixo)', () => {
